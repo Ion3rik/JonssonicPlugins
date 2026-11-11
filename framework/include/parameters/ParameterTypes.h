@@ -28,6 +28,7 @@ struct FloatParam {
     float skew = 1.0f;
     bool automatable = true;
     std::string tooltip;
+    int polygonSegment = -1;
 
     FloatParam(IDType id, std::string name, float min, float max, float def, std::string unit = "", float skew = 1.0f,
                bool automatable = true, std::string tooltip = "")
@@ -49,6 +50,7 @@ struct IntParam {
     int defaultValue;
     std::string unit = "";
     std::string tooltip;
+    int polygonSegment = -1;
 
     IntParam(IDType id, std::string name, int min, int max, int def, std::string unit = "", std::string tooltip = "")
         : id(id), name(std::move(name)), min(min), max(max), defaultValue(def), unit(std::move(unit)),
@@ -68,6 +70,7 @@ struct BoolParam {
     std::string trueLabel;
     std::string falseLabel;
     std::string tooltip;
+    int polygonSegment = -1;
 
     BoolParam(IDType id, std::string name, bool def, std::string trueLabel = "On", std::string falseLabel = "Off",
               std::string tooltip = "")
@@ -87,6 +90,7 @@ struct ChoiceParam {
     std::vector<std::string> choices;
     int defaultIndex;
     std::string tooltip;
+    int polygonSegment = -1;
 
     ChoiceParam(IDType id, std::string name, std::vector<std::string> choices, int def, std::string tooltip = "")
         : id(id), name(std::move(name)), choices(std::move(choices)), defaultIndex(def), tooltip(std::move(tooltip)) {}

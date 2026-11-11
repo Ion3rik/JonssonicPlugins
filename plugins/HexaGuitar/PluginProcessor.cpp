@@ -7,14 +7,8 @@ HexaGuitarAudioProcessor::HexaGuitarAudioProcessor()
                          .withInput("Input", juce::AudioChannelSet::mono(), true)
                          .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
       parameterManager(HexaGuitarParams().createParams(), *this) {
-    auto& apvts = parameterManager.getAPVTS();
-    const auto bypassID = jnsc::juce_interface::idToString(HexaGuitarParams::ID::Bypass);
-    bypassParameter = apvts.getParameter(bypassID);
-
     // Register callbacks for parameter changes
     using ID = HexaGuitarParams::ID;
-
-    parameterManager.on(ID::Bypass, [this](float value, bool /*skipSmoothing*/) { bypassed = value >= 0.5f; });
 
     parameterManager.on(ID::Drive, [this](float value, bool skipSmoothing) {
         if (effectPrepared)
@@ -130,13 +124,6 @@ void HexaGuitarAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
         return;
     // Update all parameters from FIFO (GUI thread → Audio thread)
     parameterManager.update();
-
-    // Keep input audio untouched when bypassed, and skip every DSP stage.
-    if (bypassed) {
-        for (int channel = numInputChannels; channel < numOutputChannels; ++channel)
-            buffer.clear(channel, 0, numSamples);
-        return;
-    }
 
     // Handle denormals
     juce::ScopedNoDenormals noDenormals;

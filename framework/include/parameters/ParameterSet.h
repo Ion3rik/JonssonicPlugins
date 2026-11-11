@@ -94,6 +94,26 @@ class ParameterSet {
         std::visit([&text](auto& parameter) { parameter.tooltip = std::move(text); }, params[it->second]);
     }
 
+    /// Assign a polygon segment; definition order selects primary, then secondary.
+    void setPolygonSegment(IDType id, int segment) {
+        auto it = indexMap.find(id);
+        if (it == indexMap.end())
+            throw std::runtime_error("Parameter ID not found");
+        if (segment < -1)
+            throw std::invalid_argument("Polygon segment must be non-negative or -1");
+        if (segment >= 0) {
+            int count = 0;
+            for (const auto& parameter : params)
+                std::visit([&](const auto& p) {
+                    if (p.id != id && p.polygonSegment == segment)
+                        ++count;
+                }, parameter);
+            if (count >= 2)
+                throw std::invalid_argument("Polygon segment cannot contain more than two parameters");
+        }
+        std::visit([segment](auto& p) { p.polygonSegment = segment; }, params[it->second]);
+    }
+
     /**
      * @brief Get all parameters
      * @return Const reference to vector of all parameter variants.

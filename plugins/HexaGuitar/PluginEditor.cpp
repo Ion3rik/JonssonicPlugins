@@ -3,29 +3,8 @@
 
 HexaGuitarAudioProcessorEditor::HexaGuitarAudioProcessorEditor(HexaGuitarAudioProcessor& p)
     : AudioProcessorEditor(p), audioProcessor(p),
-      polygonPanel(
-          audioProcessor.getAPVTS(),
-          "HEXA-GUITAR",
-          std::vector<juce::String>{jnsc::juce_interface::idToString(HexaGuitarParams::ID::Drive),
-                                    jnsc::juce_interface::idToString(HexaGuitarParams::ID::Bite),
-                                    jnsc::juce_interface::idToString(HexaGuitarParams::ID::Squish),
-                                    jnsc::juce_interface::idToString(HexaGuitarParams::ID::Level),
-                                    jnsc::juce_interface::idToString(HexaGuitarParams::ID::Color),
-                                    jnsc::juce_interface::idToString(HexaGuitarParams::ID::Tilt)},
-          "J O N S S O N I C",
-          juce::StringArray{jnsc::juce_interface::idToString(HexaGuitarParams::ID::Bypass),
-                            jnsc::juce_interface::idToString(HexaGuitarParams::ID::PreAmpCompressorAttack),
-                            jnsc::juce_interface::idToString(HexaGuitarParams::ID::PreAmpCompressorRelease),
-                            jnsc::juce_interface::idToString(HexaGuitarParams::ID::PowerAmpCompressorAttack),
-                            jnsc::juce_interface::idToString(HexaGuitarParams::ID::PowerAmpCompressorRelease),
-                            jnsc::juce_interface::idToString(HexaGuitarParams::ID::MidBoostFrequency),
-                            jnsc::juce_interface::idToString(HexaGuitarParams::ID::PowerAmpShape),
-                            jnsc::juce_interface::idToString(HexaGuitarParams::ID::PreAmpCompressorThresholdMin),
-                            jnsc::juce_interface::idToString(HexaGuitarParams::ID::PreAmpCompressorThresholdMax),
-                            jnsc::juce_interface::idToString(HexaGuitarParams::ID::PowerAmpCompressorThresholdMin),
-                            jnsc::juce_interface::idToString(HexaGuitarParams::ID::PowerAmpCompressorThresholdMax),
-                            jnsc::juce_interface::idToString(HexaGuitarParams::ID::Makeup)},
-          juce::String("v") + JucePlugin_VersionString) {
+      polygonPanel(audioProcessor.getAPVTS(), "HEXA-GUITAR", "J O N S S O N I C",
+                   juce::String("v") + JucePlugin_VersionString) {
     polygonPanel.setTypefaces(HexaGuitarFonts::regular(), HexaGuitarFonts::bold());
     setOpaque(true);
     addAndMakeVisible(polygonPanel);
@@ -33,13 +12,6 @@ HexaGuitarAudioProcessorEditor::HexaGuitarAudioProcessorEditor(HexaGuitarAudioPr
     loadLogo();
     logoDisplay.colour = polygonPanel.getCentralDisplay().getBrandColour();
     addAndMakeVisible(logoDisplay);
-    auto* bypass = audioProcessor.getAPVTS().getParameter(jnsc::juce_interface::idToString(HexaGuitarParams::ID::Bypass));
-    bypassStateAttachment = std::make_unique<juce::ParameterAttachment>(
-        *bypass,
-        [this](float value) { setPowerState(value < 0.5f); },
-        nullptr);
-    bypassStateAttachment->sendInitialUpdate();
-
     addChildComponent(developmentViewport);
     developmentViewport.setViewedComponent(&developmentPanel, false);
     developmentViewport.setScrollBarsShown(true, false);
@@ -53,17 +25,16 @@ HexaGuitarAudioProcessorEditor::HexaGuitarAudioProcessorEditor(HexaGuitarAudioPr
     const auto developmentColour = polygonPanel.getCentralDisplay().getBrandColour();
     developmentVersion.setColour(juce::Label::textColourId, developmentColour);
     using ID = HexaGuitarParams::ID;
-    const std::array<ID, 11> trimIDs{ID::PreAmpCompressorAttack,
-                                     ID::PreAmpCompressorRelease,
-                                     ID::PreAmpCompressorThresholdMin,
-                                     ID::PreAmpCompressorThresholdMax,
-                                     ID::PowerAmpCompressorAttack,
-                                     ID::PowerAmpCompressorRelease,
-                                     ID::PowerAmpCompressorThresholdMin,
-                                     ID::PowerAmpCompressorThresholdMax,
-                                     ID::Makeup,
-                                     ID::MidBoostFrequency,
-                                     ID::PowerAmpShape};
+    const std::array<ID, 10> trimIDs{ID::PreAmpCompressorAttack,
+                                    ID::PreAmpCompressorRelease,
+                                    ID::PreAmpCompressorThresholdMin,
+                                    ID::PreAmpCompressorThresholdMax,
+                                    ID::PowerAmpCompressorAttack,
+                                    ID::PowerAmpCompressorRelease,
+                                    ID::PowerAmpCompressorThresholdMin,
+                                    ID::PowerAmpCompressorThresholdMax,
+                                    ID::Makeup,
+                                    ID::PowerAmpShape};
     for (size_t i = 0; i < trimIDs.size(); ++i) {
         const auto paramID = jnsc::juce_interface::idToString(trimIDs[i]);
         auto* parameter = audioProcessor.getAPVTS().getParameter(paramID);
@@ -158,11 +129,6 @@ HexaGuitarAudioProcessorEditor::~HexaGuitarAudioProcessorEditor() {
     developmentViewport.getVerticalScrollBar().setLookAndFeel(nullptr);
     for (auto& slider : developmentSliders)
         slider.setLookAndFeel(nullptr);
-}
-
-void HexaGuitarAudioProcessorEditor::setPowerState(bool enabled) {
-    polygonPanel.setProcessingEnabled(enabled);
-    polygonPanel.setPowerVisualAmount(enabled ? 1.0f : 0.0f);
 }
 
 //==============================================================================

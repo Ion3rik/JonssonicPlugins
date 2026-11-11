@@ -14,7 +14,6 @@ class HexaGuitarAudioProcessor : public juce::AudioProcessor {
     void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     void releaseResources() override;
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
-    juce::AudioProcessorParameter* getBypassParameter() const override { return bypassParameter; }
 
     void getStateInformation(juce::MemoryBlock& destData) override;
     void setStateInformation(const void* data, int sizeInBytes) override;
@@ -44,7 +43,5 @@ class HexaGuitarAudioProcessor : public juce::AudioProcessor {
 
     // Parameter manager
     jnsc::juce_interface::ParameterManager<HexaGuitarParams::ID> parameterManager;
-    juce::RangedAudioParameter* bypassParameter = nullptr;
-    bool bypassed = false;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(HexaGuitarAudioProcessor)
 };

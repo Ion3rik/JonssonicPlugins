@@ -8,6 +8,8 @@
 #include "PolygonSegmentSlider.h"
 #include <algorithm>
 #include <cmath>
+#include <map>
+#include <stdexcept>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <parameters/ParameterTooltip.h>
@@ -28,20 +30,6 @@ class PolygonPanel : public juce::Component, private juce::Timer {
                  juce::String newBrandText = "J O N S S O N I C",
                  juce::String newVersionText = {})
         : apvts(newApvts), versionText(std::move(newVersionText)) {
-        centralDisplay.setPluginName(newPluginName);
-        centralDisplay.setBrandText(newBrandText);
-        addAndMakeVisible(centralDisplay);
-        buildControls();
-    }
-
-    PolygonPanel(juce::AudioProcessorValueTreeState& newApvts,
-                 juce::String newPluginName,
-                 std::vector<juce::String> newOrderedParamIDs,
-                 juce::String newBrandText = "J O N S S O N I C",
-                 juce::StringArray newExcludedParamIDs = {},
-                 juce::String newVersionText = {})
-        : apvts(newApvts), orderedParamIDs(std::move(newOrderedParamIDs)),
-          excludedParamIDs(std::move(newExcludedParamIDs)), versionText(std::move(newVersionText)) {
         centralDisplay.setPluginName(newPluginName);
         centralDisplay.setBrandText(newBrandText);
         addAndMakeVisible(centralDisplay);
@@ -89,24 +77,6 @@ class PolygonPanel : public juce::Component, private juce::Timer {
 
     PolygonCentralDisplay& getCentralDisplay() noexcept { return centralDisplay; }
 
-    void setProcessingEnabled(bool enabled) {
-        processingEnabled = enabled;
-        setEnabled(enabled);
-        if (enabled && activeSegment != nullptr) {
-            for (const auto& segment : segments) {
-                if (segment.slider == activeSegment) {
-                    publishActiveValue(*segment.slider, segment.paramName);
-                    break;
-                }
-            }
-        }
-    }
-
-    void setPowerVisualAmount(float amount) {
-        setAlpha(1.0f);
-        centralDisplay.setParameterDetailsVisible(amount > 0.0f);
-    }
-
     PolygonSegmentSlider* getSegmentForParam(const juce::String& paramID) noexcept {
         for (const auto& segment : segments) {
             if (segment.paramID == paramID)
@@ -116,6 +86,26 @@ class PolygonPanel : public juce::Component, private juce::Timer {
     }
 
   private:
+    void setSecondaryParameter(const juce::String& primaryID, const juce::String& secondaryID) {
+        auto* segment = getSegmentForParam(primaryID);
+        auto* parameter = apvts.getParameter(secondaryID);
+        if (segment == nullptr || parameter == nullptr)
+            return;
+        auto& slider = segment->addSecondarySlider();
+        slider.setName(parameter->getName(64));
+        slider.setDoubleClickReturnValue(true, parameter->convertFrom0to1(parameter->getDefaultValue()));
+        slider.setTextValueSuffix(" " + parameter->getLabel());
+        slider.onDragStart = [this, segment] { publishActiveValue(*segment, segment->getName()); };
+        slider.onValueChange = [this, segment] {
+            segment->repaint();
+            if (activeSegment == segment)
+                publishActiveValue(*segment, segment->getName());
+        };
+        sliderAttachments.emplace_back(
+            std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(apvts, secondaryID, slider));
+        startTimerHz(30);
+    }
+
     juce::FontOptions fontOptions(float height) const {
         if (regularTypeface != nullptr)
             return juce::FontOptions(regularTypeface).withHeight(height);
@@ -150,11 +140,8 @@ class PolygonPanel : public juce::Component, private juce::Timer {
     std::vector<std::unique_ptr<juce::Label>> ownedLabels;
     std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>> sliderAttachments;
     std::vector<SegmentInfo> segments;
-    std::vector<juce::String> orderedParamIDs;
-    juce::StringArray excludedParamIDs;
     juce::String versionText;
     PolygonSegmentSlider* activeSegment = nullptr;
-    bool processingEnabled = true;
     struct FooterHelp {
         juce::Component::SafePointer<juce::Component> component;
         juce::String title, text;
@@ -167,6 +154,9 @@ class PolygonPanel : public juce::Component, private juce::Timer {
     std::unique_ptr<juce::TooltipWindow> tooltipWindow;
 
     void timerCallback() override {
+        for (auto& segment : segments)
+            segment.slider->updateSecondaryMode(isEnabled() && segment.slider->isMouseOver() &&
+                                               juce::ModifierKeys::getCurrentModifiersRealtime().isShiftDown());
         if (isShowing() && !juce::ModifierKeys::getCurrentModifiersRealtime().isAnyMouseButtonDown()) {
             for (const auto& help : footerHelp) {
                 if (help.component != nullptr && help.component->isMouseOver(true)) {
@@ -182,7 +172,7 @@ class PolygonPanel : public juce::Component, private juce::Timer {
             }
         }
         SegmentInfo* hovered = nullptr;
-        if (isShowing() && isEnabled() && processingEnabled && isMouseOver(true) &&
+        if (isShowing() && isEnabled() && isMouseOver(true) &&
             !juce::ModifierKeys::getCurrentModifiersRealtime().isAnyMouseButtonDown()) {
             const auto position = getMouseXYRelative();
             auto* component = getComponentAt(position);
@@ -256,44 +246,24 @@ class PolygonPanel : public juce::Component, private juce::Timer {
             juce::RangedAudioParameter* ranged = nullptr;
         };
 
-        std::vector<ParamInput> allParams;
-        allParams.reserve(apvts.processor.getParameters().size());
-
+        std::map<int, std::vector<ParamInput>> segmentParams;
         for (auto* paramBase : apvts.processor.getParameters()) {
+            const int segment = getParameterPolygonSegment(*paramBase);
+            if (segment < 0)
+                continue;
             auto* paramWithID = dynamic_cast<juce::AudioProcessorParameterWithID*>(paramBase);
             auto* rangedParam = dynamic_cast<juce::RangedAudioParameter*>(paramBase);
             if (paramWithID == nullptr || rangedParam == nullptr)
-                continue;
-            if (excludedParamIDs.contains(paramWithID->paramID))
-                continue;
-
-            allParams.push_back({paramBase, paramWithID, rangedParam});
+                throw std::invalid_argument("Polygon segment requires a ranged parameter");
+            auto& parameters = segmentParams[segment];
+            parameters.push_back({paramBase, paramWithID, rangedParam});
+            if (parameters.size() > 2)
+                throw std::invalid_argument("Polygon segment cannot contain more than two parameters");
         }
 
-        std::vector<ParamInput> orderedParams;
-        orderedParams.reserve(allParams.size());
-
-        if (orderedParamIDs.empty()) {
-            orderedParams = allParams;
-        } else {
-            juce::StringArray used;
-            for (const auto& orderedID : orderedParamIDs) {
-                auto it = std::find_if(allParams.begin(), allParams.end(), [&](const auto& p) {
-                    return p.withID->paramID == orderedID;
-                });
-                if (it != allParams.end()) {
-                    orderedParams.push_back(*it);
-                    used.add(it->withID->paramID);
-                }
-            }
-
-            for (const auto& p : allParams) {
-                if (!used.contains(p.withID->paramID))
-                    orderedParams.push_back(p);
-            }
-        }
-
-        for (const auto& input : orderedParams) {
+        for (const auto& entry : segmentParams) {
+            const auto& parameters = entry.second;
+            const auto& input = parameters.front();
             auto* paramBase = input.base;
             auto* paramWithID = input.withID;
             auto* rangedParam = input.ranged;
@@ -340,11 +310,13 @@ class PolygonPanel : public juce::Component, private juce::Timer {
             segments.push_back({paramID, paramName, paramUnit, getParameterTooltip(*paramBase), sliderPtr, labelPtr});
             ownedSliders.push_back(std::move(slider));
             ownedLabels.push_back(std::move(label));
+            if (parameters.size() == 2)
+                setSecondaryParameter(paramID, parameters[1].withID->paramID);
         }
 
         if (!segments.empty())
             publishActiveValue(*segments.front().slider, segments.front().paramName);
-        if (hasParameterTooltips)
+        if (!segments.empty())
             startTimerHz(30);
         else
             stopTimer();
@@ -434,14 +406,16 @@ class PolygonPanel : public juce::Component, private juce::Timer {
     }
 
     void publishActiveValue(juce::Slider& slider, const juce::String& paramName) {
-        if (!processingEnabled || !isEnabled())
+        if (!isEnabled())
             return;
         helpCandidate = nullptr;
         centralDisplay.setHelpText({});
-        const double value = slider.getValue();
+        auto* segment = dynamic_cast<PolygonSegmentSlider*>(&slider);
+        auto& valueSlider = segment != nullptr ? segment->getActiveSlider() : slider;
+        const double value = valueSlider.getValue();
         juce::String valueText(static_cast<int>(std::round(value)));
 
-        const auto suffix = slider.getTextValueSuffix().trim();
+        const auto suffix = valueSlider.getTextValueSuffix().trim();
         if (suffix.isNotEmpty())
             valueText << " " << suffix;
 

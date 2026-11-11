@@ -74,9 +74,6 @@ class PolygonCentralDisplay : public juce::Component {
             }
         }
 
-        if (!parameterDetailsVisible)
-            return;
-
         auto paramArea = bottomGroupArea;
 
         auto paramNameArea = paramArea.removeFromTop(nameRowHeight);
@@ -116,13 +113,6 @@ class PolygonCentralDisplay : public juce::Component {
         helpText = text;
         helpTitle = resolvedTitle;
         valueRepaintBounds = {};
-        repaint();
-    }
-
-    void setParameterDetailsVisible(bool visible) {
-        if (parameterDetailsVisible == visible)
-            return;
-        parameterDetailsVisible = visible;
         repaint();
     }
 
@@ -210,7 +200,6 @@ class PolygonCentralDisplay : public juce::Component {
 
     juce::String productName;
     bool useHexaWordmark = false;
-    bool parameterDetailsVisible = true;
     juce::Rectangle<int> valueRepaintBounds;
     juce::String lastParameterName;
     juce::String helpText;

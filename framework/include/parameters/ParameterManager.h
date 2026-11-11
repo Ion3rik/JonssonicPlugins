@@ -341,7 +341,7 @@ ParameterManager<IDType>::createJuceParameter(const typename ParameterSet<IDType
 
             if constexpr (std::is_same_v<T, FloatParam<IDType>>) {
                 return std::make_unique<ParameterWithTooltip<juce::AudioParameterFloat>>(
-                    juce::String(param.tooltip),
+                    juce::String(param.tooltip), param.polygonSegment,
                     juce::ParameterID{juceIdStr, 1},
                     param.name,
                     juce::NormalisableRange<float>(param.min, param.max, 0.01f, param.skew),
@@ -349,19 +349,21 @@ ParameterManager<IDType>::createJuceParameter(const typename ParameterSet<IDType
                     juce::AudioParameterFloatAttributes().withLabel(param.unit).withAutomatable(param.automatable));
             } else if constexpr (std::is_same_v<T, IntParam<IDType>>) {
                 return std::make_unique<ParameterWithTooltip<juce::AudioParameterInt>>(
-                    juce::String(param.tooltip), juce::ParameterID{juceIdStr, 1},
+                    juce::String(param.tooltip), param.polygonSegment, juce::ParameterID{juceIdStr, 1},
                     param.name, param.min, param.max, param.defaultValue,
                     juce::AudioParameterIntAttributes().withLabel(param.unit));
             } else if constexpr (std::is_same_v<T, BoolParam<IDType>>) {
                 return std::make_unique<ParameterWithTooltip<juce::AudioParameterBool>>(
-                    juce::String(param.tooltip), juce::ParameterID{juceIdStr, 1}, param.name, param.defaultValue);
+                    juce::String(param.tooltip), param.polygonSegment, juce::ParameterID{juceIdStr, 1},
+                    param.name, param.defaultValue);
             } else if constexpr (std::is_same_v<T, ChoiceParam<IDType>>) {
                 juce::StringArray choices;
                 for (const auto& choice : param.choices) {
                     choices.add(choice);
                 }
                 return std::make_unique<ParameterWithTooltip<juce::AudioParameterChoice>>(
-                    juce::String(param.tooltip), juce::ParameterID{juceIdStr, 1}, param.name, choices, param.defaultIndex);
+                    juce::String(param.tooltip), param.polygonSegment, juce::ParameterID{juceIdStr, 1},
+                    param.name, choices, param.defaultIndex);
             }
         },
         paramVariant);

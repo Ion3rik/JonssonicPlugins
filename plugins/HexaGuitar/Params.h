@@ -18,7 +18,6 @@ struct HexaGuitarParams {
         Level,
         Color,
         Tilt,
-        Bypass,
         PreAmpCompressorAttack = 8,
         PreAmpCompressorRelease,
         PowerAmpCompressorAttack,
@@ -45,7 +44,6 @@ struct HexaGuitarParams {
         params.add(FloatParam<ID>{ID::Level,      "Level",      0.0f,   100.0f,   50.0f,    "%",    1.0f});
         params.add(FloatParam<ID>{ID::Color,      "Color",      0.0f,   100.0f,   50.0f,    "%",    1.0f});
         params.add(FloatParam<ID>{ID::Tilt,       "Tilt",       0.0f,   100.0f,   50.0f,    "%",    1.0f});
-        params.add(BoolParam<ID>{ID::Bypass, "Bypass", false});
         params.add(FloatParam<ID>{ID::PreAmpCompressorAttack, "Pre Amp Compressor Attack", 0.1f, 100.0f, 5.0f, "ms", 0.4f, false});
         params.add(FloatParam<ID>{ID::PreAmpCompressorRelease, "Pre Amp Compressor Release", 5.0f, 2000.0f, 80.0f, "ms", 0.4f, false});
         params.add(FloatParam<ID>{ID::PowerAmpCompressorAttack, "Power Amp Compressor Attack", 0.1f, 100.0f, 30.0f, "ms", 0.4f, false});
@@ -57,6 +55,13 @@ struct HexaGuitarParams {
         params.add(FloatParam<ID>{ID::PowerAmpCompressorThresholdMin, "Power Amp Compressor TH Min", -60.0f, 0.0f, -16.0f, "dB", 1.0f, false});
         params.add(FloatParam<ID>{ID::PowerAmpCompressorThresholdMax, "Power Amp Compressor TH Max", -60.0f, 0.0f, 0.0f, "dB", 1.0f, false});
         params.add(FloatParam<ID>{ID::Makeup, "Makeup Gain Max", 0.0f, 48.0f, 14.0f, "dB", 1.0f, false});
+        params.setPolygonSegment(ID::Drive, 0);
+        params.setPolygonSegment(ID::Bite, 1);
+        params.setPolygonSegment(ID::MidBoostFrequency, 1);
+        params.setPolygonSegment(ID::Squish, 2);
+        params.setPolygonSegment(ID::Level, 3);
+        params.setPolygonSegment(ID::Color, 4);
+        params.setPolygonSegment(ID::Tilt, 5);
         // Optional descriptions shared by the main GUI and internal trims.
         params.setTooltip(ID::Drive, "Sets the drive gain into the power stage.");
         params.setTooltip(ID::Bite, "Boosts or cuts the mids before drive.");
