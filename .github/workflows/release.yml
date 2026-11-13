@@ -7,8 +7,8 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-macos-au:
-    name: Build macOS AU Plugins
+  build-macos:
+    name: Build macOS Plugins
     runs-on: macos-latest
     
     steps:
@@ -23,23 +23,23 @@ jobs:
       - name: Configure CMake
         run: cmake --preset mac-fetch-dsp-release
       
-      - name: Build AU Plugins
-        run: cmake --build build/fetch-release --target all_plugins_AU --config Release
+      - name: Build macOS Plugins
+        run: cmake --build build/fetch-release --target all_plugins_AU all_plugins_VST3 all_plugins_Standalone --config Release
       
-      - name: Package AU Plugins
+      - name: Package macOS Plugins
         run: |
-          VERSION=${GITHUB_REF#refs/tags/v}
-          pkgbuild \
-            --root build/fetch-release/release-staging/AU \
-            --identifier com.jonssonic.plugins.au \
-            --version "$VERSION" \
-            --install-location /Library/Audio/Plug-Ins/Components \
-            JonssonicPlugins.pkg
+          VERSION=$(sed -nE 's/^project\([^ ]+ VERSION ([0-9.]+).*/\1/p' CMakeLists.txt | head -n 1)
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF#refs/tags/v}"
+          fi
+          python3 tools/make_installer.py --all --formats AU VST3 Standalone \
+            --build-dir build/fetch-release --version "$VERSION" \
+            --output JonssonicPlugins.pkg
       
-      - name: Upload AU artifacts
+      - name: Upload macOS artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: macos-au-plugins
+          name: macos-plugins
           path: JonssonicPlugins.pkg
           if-no-files-found: error
 
@@ -76,17 +76,17 @@ jobs:
 
   release:
     name: Create Release
-    needs: [build-macos-au, build-windows-vst3]
+    needs: [build-macos, build-windows-vst3]
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/')
     permissions:
       contents: write
     
     steps:
-      - name: Download macOS AU artifacts
+      - name: Download macOS artifacts
         uses: actions/download-artifact@v4
         with:
-          name: macos-au-plugins
+          name: macos-plugins
           path: release-artifacts
       
       - name: Download Windows VST3 artifacts
@@ -100,7 +100,7 @@ jobs:
           cat > release_body.md << 'EOF'
           ## Installation Instructions
           
-          ### macOS (AU Plugins)
+          ### macOS (AU, VST3 and Standalone)
           
           **These plugins are unsigned.** To install:
           
@@ -108,8 +108,9 @@ jobs:
           2. **Right-click** (or Control-click) on `JonssonicPlugins.pkg`
           3. Select **"Open"** from the menu
           4. Click **"Open"** in the security dialog that appears
-          5. Follow the installer prompts (installs to `~/Library/Audio/Plug-Ins/Components/`)
-          6. Restart your DAW and rescan plugins
+          5. On the **Customize** screen, select the plugins and formats you want to install
+          6. Complete installation (AU: `/Library/Audio/Plug-Ins/Components/`, VST3: `/Library/Audio/Plug-Ins/VST3/`, standalone apps: `/Applications/Jonssonic/`)
+          7. Restart your DAW and rescan plugins
           
           The plugins should now appear in your DAW's plugin list.
           

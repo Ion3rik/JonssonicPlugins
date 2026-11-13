@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 
@@ -37,7 +38,7 @@ def main():
     parser.add_argument("plugins", nargs="*", help="Plugin targets, e.g. HexaGuitar Reverb")
     parser.add_argument("--all", action="store_true", help="Include all plugins")
     parser.add_argument("--list", action="store_true", help="List available plugins")
-    parser.add_argument("--formats", nargs="+", choices=FORMATS, default=["AU", "VST3"])
+    parser.add_argument("--formats", nargs="+", choices=FORMATS, default=list(FORMATS))
     parser.add_argument("--build-dir", type=Path, help="Required: directory containing existing Release builds")
     parser.add_argument("--version", help="Override the installer version")
     parser.add_argument("--output", type=Path, help="Output .pkg filename")
@@ -55,7 +56,7 @@ def main():
         parser.error("Unknown plugins: " + ", ".join(sorted(unknown)))
     if sys.platform != "darwin":
         parser.error("Installer creation requires macOS")
-    for command in ("pkgbuild", "ditto"):
+    for command in ("pkgbuild", "productbuild", "ditto"):
         if not shutil.which(command):
             parser.error(f"Required command not found: {command}")
 
@@ -64,7 +65,8 @@ def main():
     if not build.is_dir():
         parser.error(f"Build directory does not exist: {build}")
 
-    bundles = []
+    bundles = {plugin: [] for plugin in selected}
+    plugin_versions = {}
     versions = set()
     for plugin in selected:
         for fmt in formats:
@@ -76,8 +78,12 @@ def main():
             bundle = matches[0]
             with (bundle / "Contents/Info.plist").open("rb") as stream:
                 info = plistlib.load(stream)
-            versions.add(info["CFBundleShortVersionString"])
-            bundles.append((bundle, destination))
+            bundle_version = info["CFBundleShortVersionString"]
+            versions.add(bundle_version)
+            if plugin in plugin_versions and plugin_versions[plugin] != bundle_version:
+                raise RuntimeError(f"{plugin} has different versions across the selected formats")
+            plugin_versions[plugin] = bundle_version
+            bundles[plugin].append((fmt, bundle, destination))
     if not args.version and len(versions) != 1:
         parser.error("Selected plugins have different versions; specify --version")
     version = args.version or versions.pop()
@@ -88,28 +94,52 @@ def main():
     if output.suffix != ".pkg":
         parser.error("--output must end in .pkg")
     output.parent.mkdir(parents=True, exist_ok=True)
-    identity = "\n".join(selected + sorted(formats))
-    package_id = "com.jonssonic.installer." + hashlib.sha256(identity.encode()).hexdigest()[:16]
     with tempfile.TemporaryDirectory(prefix="jonssonic-installer-") as temporary:
-        staging = Path(temporary) / "root"
-        for bundle, destination in bundles:
-            target = staging / destination / bundle.name
-            if target.exists():
-                raise RuntimeError(f"Duplicate installer destination: {target}")
-            target.parent.mkdir(parents=True, exist_ok=True)
-            run("ditto", bundle, target)
-        component_plist = Path(temporary) / "components.plist"
-        run("pkgbuild", "--analyze", "--root", staging, component_plist)
-        with component_plist.open("rb") as stream:
-            components = plistlib.load(stream)
-        for component in components:
-            component["BundleIsRelocatable"] = False
-        with component_plist.open("wb") as stream:
-            plistlib.dump(components, stream)
-        run("pkgbuild", "--root", staging, "--component-plist", component_plist,
-            "--identifier", package_id, "--version", version,
-            "--install-location", "/", output)
-    print(f"\nCreated: {output}\nUnsigned installer; no plugins were installed locally.")
+        temporary = Path(temporary)
+        packages = temporary / "packages"
+        packages.mkdir()
+        distribution = ET.Element("installer-gui-script", minSpecVersion="2")
+        ET.SubElement(distribution, "title").text = label
+        ET.SubElement(distribution, "product", id="com.jonssonic.plugins", version=version)
+        ET.SubElement(distribution, "options", customize="always", **{"require-scripts": "false"})
+        ET.SubElement(distribution, "domains", enable_anywhere="false",
+                      enable_currentUserHome="false", enable_localSystem="true")
+        outline = ET.SubElement(distribution, "choices-outline")
+        for plugin in selected:
+            plugin_line = ET.SubElement(outline, "line", choice=plugin)
+            ET.SubElement(distribution, "choice", id=plugin, title=plugin,
+                          description=f"Choose formats to install for {plugin}", start_selected="true")
+            for fmt, bundle, destination in bundles[plugin]:
+                choice_id = f"{plugin}-{fmt}"
+                staging = temporary / choice_id / "root"
+                target = staging / destination / bundle.name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                run("ditto", bundle, target)
+                component_plist = temporary / choice_id / "components.plist"
+                run("pkgbuild", "--analyze", "--root", staging, component_plist)
+                with component_plist.open("rb") as stream:
+                    components = plistlib.load(stream)
+                for component in components:
+                    component["BundleIsRelocatable"] = False
+                with component_plist.open("wb") as stream:
+                    plistlib.dump(components, stream)
+                identity = f"{plugin}\n{fmt}"
+                package_id = "com.jonssonic.installer." + hashlib.sha256(identity.encode()).hexdigest()[:16]
+                filename = f"{choice_id}.pkg"
+                run("pkgbuild", "--root", staging, "--component-plist", component_plist,
+                    "--identifier", package_id, "--version", plugin_versions[plugin],
+                    "--install-location", "/", packages / filename)
+                ET.SubElement(plugin_line, "line", choice=choice_id)
+                choice = ET.SubElement(distribution, "choice", id=choice_id, title=fmt,
+                                       description=f"Install {plugin} {fmt}", start_selected="true")
+                ET.SubElement(choice, "pkg-ref", id=package_id)
+                ET.SubElement(distribution, "pkg-ref", id=package_id,
+                              version=plugin_versions[plugin], onConclusion="none").text = filename
+        distribution_path = temporary / "distribution.xml"
+        ET.indent(distribution)
+        ET.ElementTree(distribution).write(distribution_path, encoding="utf-8", xml_declaration=True)
+        run("productbuild", "--distribution", distribution_path, "--package-path", packages, output)
+    print(f"\nCreated: {output}\nSelect plugins and formats in the installer’s Customize screen.\nUnsigned installer; no plugins were installed locally.")
 
 
 if __name__ == "__main__":
