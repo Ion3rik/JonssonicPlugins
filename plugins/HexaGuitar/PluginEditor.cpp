@@ -25,7 +25,7 @@ HexaGuitarAudioProcessorEditor::HexaGuitarAudioProcessorEditor(HexaGuitarAudioPr
     const auto developmentColour = polygonPanel.getCentralDisplay().getBrandColour();
     developmentVersion.setColour(juce::Label::textColourId, developmentColour);
     using ID = HexaGuitarParams::ID;
-    const std::array<ID, 10> trimIDs{ID::PreAmpCompressorAttack,
+    const std::array<ID, 11> trimIDs{ID::PreAmpCompressorAttack,
                                     ID::PreAmpCompressorRelease,
                                     ID::PreAmpCompressorThresholdMin,
                                     ID::PreAmpCompressorThresholdMax,
@@ -33,7 +33,8 @@ HexaGuitarAudioProcessorEditor::HexaGuitarAudioProcessorEditor(HexaGuitarAudioPr
                                     ID::PowerAmpCompressorRelease,
                                     ID::PowerAmpCompressorThresholdMin,
                                     ID::PowerAmpCompressorThresholdMax,
-                                    ID::Makeup,
+                                    ID::PreAmpMakeup,
+                                    ID::PowerAmpMakeup,
                                     ID::PowerAmpShape};
     for (size_t i = 0; i < trimIDs.size(); ++i) {
         const auto paramID = jnsc::juce_interface::idToString(trimIDs[i]);

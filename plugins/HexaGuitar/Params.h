@@ -28,7 +28,8 @@ struct HexaGuitarParams {
         PreAmpCompressorThresholdMax,
         PowerAmpCompressorThresholdMin,
         PowerAmpCompressorThresholdMax,
-        Makeup = 21
+        PreAmpMakeup = 20,
+        PowerAmpMakeup = 21
     };
 
     // Create parameter definitions
@@ -54,7 +55,8 @@ struct HexaGuitarParams {
         params.add(FloatParam<ID>{ID::PreAmpCompressorThresholdMax, "Pre Amp Compressor TH Max", -60.0f, 0.0f, -8.0f, "dB", 1.0f, false});
         params.add(FloatParam<ID>{ID::PowerAmpCompressorThresholdMin, "Power Amp Compressor TH Min", -60.0f, 0.0f, -16.0f, "dB", 1.0f, false});
         params.add(FloatParam<ID>{ID::PowerAmpCompressorThresholdMax, "Power Amp Compressor TH Max", -60.0f, 0.0f, 0.0f, "dB", 1.0f, false});
-        params.add(FloatParam<ID>{ID::Makeup, "Makeup Gain Max", 0.0f, 48.0f, 14.0f, "dB", 1.0f, false});
+        params.add(FloatParam<ID>{ID::PreAmpMakeup, "Pre Amp Makeup Gain Max", 0.0f, 48.0f, 14.0f, "dB", 1.0f, false});
+        params.add(FloatParam<ID>{ID::PowerAmpMakeup, "Power Amp Makeup Gain Max", 0.0f, 48.0f, 14.0f, "dB", 1.0f, false});
         params.setPolygonSegment(ID::Drive, 0);
         params.setPolygonSegment(ID::Bite, 1);
         params.setPolygonSegment(ID::MidBoostFrequency, 1);

@@ -6,13 +6,15 @@ void HexaGuitar::prepare(size_t newMaxBlockSize, float newSampleRate) {
     using Response = BiquadFilter<float>::Response;
 
     // Store global parameters
+    previousPreAmpOutput = 0.0f;
     previousPowerAmpOutput = 0.0f;
     sampleRate = utils::detail::clampSampleRate(newSampleRate);
     preAmpCompressorThresholdMinDb = SQUISH_THRESHOLD_MIN_DB;
     preAmpCompressorThresholdMaxDb = SQUISH_THRESHOLD_MAX_DB;
     powerAmpCompressorThresholdMinDb = SQUISH_THRESHOLD_MIN_DB;
     powerAmpCompressorThresholdMaxDb = SQUISH_THRESHOLD_MAX_DB;
-    makeupDb = MAKEUP_DEFAULT_DB;
+    preAmpMakeupDb = MAKEUP_DEFAULT_DB;
+    powerAmpMakeupDb = MAKEUP_DEFAULT_DB;
 
     // Prepare oversampler
     oversampler.prepare(1, newMaxBlockSize);
@@ -77,12 +79,14 @@ void HexaGuitar::prepare(size_t newMaxBlockSize, float newSampleRate) {
     // SET DSP PARAM SMOOTHING
     drive.prepare(1, OVERSAMPLING_FACTOR * sampleRate);
     level.prepare(1, OVERSAMPLING_FACTOR * sampleRate);
-    makeupGain.prepare(1, OVERSAMPLING_FACTOR * sampleRate);
+    preAmpMakeupGain.prepare(1, OVERSAMPLING_FACTOR * sampleRate);
+    powerAmpMakeupGain.prepare(1, OVERSAMPLING_FACTOR * sampleRate);
     powerAmpShape.prepare(1, OVERSAMPLING_FACTOR * sampleRate);
     powerAmpShape.setBounds(POWER_AMP_SHAPE_MIN, POWER_AMP_SHAPE_MAX);
     drive.setSmoothingTime(Time<float>::Milliseconds(PARAM_SMOOTH_TIME_MS));
     level.setSmoothingTime(Time<float>::Milliseconds(PARAM_SMOOTH_TIME_MS));
-    makeupGain.setSmoothingTime(Time<float>::Milliseconds(PARAM_SMOOTH_TIME_MS));
+    preAmpMakeupGain.setSmoothingTime(Time<float>::Milliseconds(PARAM_SMOOTH_TIME_MS));
+    powerAmpMakeupGain.setSmoothingTime(Time<float>::Milliseconds(PARAM_SMOOTH_TIME_MS));
     powerAmpShape.setSmoothingTime(Time<float>::Milliseconds(PARAM_SMOOTH_TIME_MS));
 
     // Set Default Parameters
@@ -97,6 +101,7 @@ void HexaGuitar::prepare(size_t newMaxBlockSize, float newSampleRate) {
 }
 
 void HexaGuitar::reset() {
+    previousPreAmpOutput = 0.0f;
     previousPowerAmpOutput = 0.0f;
     preFilter.reset();
     oversampler.reset();
@@ -123,26 +128,28 @@ void HexaGuitar::processBlock(const float* input, float* output, size_t numSampl
         // Current input
         float in = oversampledBuffer[0][n];
 
-        float peak = preAmpCompressorEnvelopeFollower.processSample(0, in);
+        // Pre amp processing
+        float preAmpEnvelope = preAmpCompressorEnvelopeFollower.processSample(0, previousPreAmpOutput);
+        float preAmpReductionDb = preAmpCompressorGainComputer.processSample(0, preAmpEnvelope);
+        in *= utils::dB2Mag(preAmpReductionDb);
+        in *= preAmpMakeupGain.getNextValue(0);
 
-        // Apply pre-amp non linearity
         float preAmpOutput = waveshaper.processSample(PRE_AMP_GAIN_LIN * in + PRE_AMP_BIAS, PRE_AMP_SHAPE) -
                              waveshaper.processSample(PRE_AMP_BIAS, PRE_AMP_SHAPE);
+        previousPreAmpOutput = preAmpOutput;
 
         // Interstage filtering
         float interstageOutput = interstageFilter.processSample(0, preAmpOutput);
 
-        float driveGain = drive.getNextValue(0);
-        float rms = powerAmpCompressorEnvelopeFollower.processSample(0, previousPowerAmpOutput);
-        float fastReductionDb = preAmpCompressorGainComputer.processSample(0, peak);
-        float slowReductionDb = powerAmpCompressorGainComputer.processSample(0, rms);
-
-        float compressed = interstageOutput * utils::dB2Mag(fastReductionDb);
-        compressed *= driveGain;
-        compressed *= utils::dB2Mag(slowReductionDb);
-        compressed *= makeupGain.getNextValue(0);
-
         // Process the power stage
+        float driveGain = drive.getNextValue(0);
+        float powerAmpEnvelope = powerAmpCompressorEnvelopeFollower.processSample(0, previousPowerAmpOutput);
+        float powerAmpReductionDb = powerAmpCompressorGainComputer.processSample(0, powerAmpEnvelope);
+
+        float compressed = interstageOutput * driveGain;
+        compressed *= utils::dB2Mag(powerAmpReductionDb);
+        compressed *= powerAmpMakeupGain.getNextValue(0);
+
         float powerAmpIn = compressed;
         float shape = powerAmpShape.getNextValue(0);
         float powerAmpOutput = waveshaper.processSample(powerAmpIn, shape);
@@ -176,7 +183,8 @@ void HexaGuitar::setBite(float bitePercent, bool skipSmoothing) {
 void HexaGuitar::setSquish(float squishPercent, bool skipSmoothing) {
     squishAmount = std::clamp(squishPercent * 0.01f, 0.0f, 1.0f);
     updateDynamicsThresholds(skipSmoothing);
-    setMakeup(makeupDb, skipSmoothing);
+    setPreAmpMakeup(preAmpMakeupDb, skipSmoothing);
+    setPowerAmpMakeup(powerAmpMakeupDb, skipSmoothing);
 }
 
 void HexaGuitar::setPreAmpCompressorThresholdMin(float decibels, bool skipSmoothing) {
@@ -243,9 +251,14 @@ void HexaGuitar::setPowerAmpCompressorThresholdMax(float decibels, bool skipSmoo
     updateDynamicsThresholds(skipSmoothing);
 }
 
-void HexaGuitar::setMakeup(float decibels, bool skipSmoothing) {
-    makeupDb = std::clamp(decibels, 0.0f, 48.0f);
-    makeupGain.setTarget(utils::dB2Mag(makeupDb * squishAmount), skipSmoothing);
+void HexaGuitar::setPreAmpMakeup(float decibels, bool skipSmoothing) {
+    preAmpMakeupDb = std::clamp(decibels, 0.0f, 48.0f);
+    preAmpMakeupGain.setTarget(utils::dB2Mag(preAmpMakeupDb * squishAmount), skipSmoothing);
+}
+
+void HexaGuitar::setPowerAmpMakeup(float decibels, bool skipSmoothing) {
+    powerAmpMakeupDb = std::clamp(decibels, 0.0f, 48.0f);
+    powerAmpMakeupGain.setTarget(utils::dB2Mag(powerAmpMakeupDb * squishAmount), skipSmoothing);
 }
 
 void HexaGuitar::setPowerAmpShape(float shape, bool skipSmoothing) {

@@ -79,9 +79,13 @@ HexaGuitarAudioProcessor::HexaGuitarAudioProcessor()
         if (effectPrepared)
             hexaGuitar.setPowerAmpCompressorThresholdMax(value, skipSmoothing);
     });
-    parameterManager.on(ID::Makeup, [this](float value, bool skipSmoothing) {
+    parameterManager.on(ID::PreAmpMakeup, [this](float value, bool skipSmoothing) {
         if (effectPrepared)
-            hexaGuitar.setMakeup(value, skipSmoothing);
+            hexaGuitar.setPreAmpMakeup(value, skipSmoothing);
+    });
+    parameterManager.on(ID::PowerAmpMakeup, [this](float value, bool skipSmoothing) {
+        if (effectPrepared)
+            hexaGuitar.setPowerAmpMakeup(value, skipSmoothing);
     });
 }
 

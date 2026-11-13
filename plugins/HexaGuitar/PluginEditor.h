@@ -257,10 +257,10 @@ class HexaGuitarAudioProcessorEditor : public juce::AudioProcessorEditor {
     juce::Viewport developmentViewport;
     juce::Label developmentVersion;
     TrimmerLookAndFeel trimmerLookAndFeel;
-    std::array<juce::Label, 10> developmentLabels;
-    std::array<juce::Slider, 10> developmentSliders;
+    std::array<juce::Label, 11> developmentLabels;
+    std::array<juce::Slider, 11> developmentSliders;
     VersionHotspot versionHotspot{*this};
-    std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 10> developmentAttachments;
+    std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 11> developmentAttachments;
     bool developmentVisible = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(HexaGuitarAudioProcessorEditor)

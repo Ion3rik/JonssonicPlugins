@@ -157,7 +157,8 @@ class HexaGuitar {
     void setMidBoostFrequency(float hertz, bool skipSmoothing = false);
     void setPowerAmpCompressorThresholdMin(float decibels, bool skipSmoothing = false);
     void setPowerAmpCompressorThresholdMax(float decibels, bool skipSmoothing = false);
-    void setMakeup(float decibels, bool skipSmoothing = false);
+    void setPreAmpMakeup(float decibels, bool skipSmoothing = false);
+    void setPowerAmpMakeup(float decibels, bool skipSmoothing = false);
     void setPowerAmpShape(float shape, bool skipSmoothing = false);
 
     /**
@@ -182,12 +183,14 @@ class HexaGuitar {
     // GLOBAL PARAMETERS
     float sampleRate = 0.0f;
     float squishAmount = 0.0f;
+    float previousPreAmpOutput = 0.0f;
     float previousPowerAmpOutput = 0.0f;
     float preAmpCompressorThresholdMinDb = SQUISH_THRESHOLD_MIN_DB;
     float preAmpCompressorThresholdMaxDb = SQUISH_THRESHOLD_MAX_DB;
     float powerAmpCompressorThresholdMinDb = SQUISH_THRESHOLD_MIN_DB;
     float powerAmpCompressorThresholdMaxDb = SQUISH_THRESHOLD_MAX_DB;
-    float makeupDb = MAKEUP_DEFAULT_DB;
+    float preAmpMakeupDb = MAKEUP_DEFAULT_DB;
+    float powerAmpMakeupDb = MAKEUP_DEFAULT_DB;
 
     // OVERSAMPLED BUFFER
     AudioBuffer<float> oversampledBuffer;
@@ -195,7 +198,8 @@ class HexaGuitar {
     // PARAMS
     DspParam<float> drive;
     DspParam<float> level;
-    DspParam<float> makeupGain;
+    DspParam<float> preAmpMakeupGain;
+    DspParam<float> powerAmpMakeupGain;
     DspParam<float> powerAmpShape;
 
     // FILTERS
@@ -204,7 +208,7 @@ class HexaGuitar {
     BiquadFilter<float> cabinetFilter;
 
     // DYNAMICS
-    EnvelopeFollower<float, EnvelopeType::Peak> preAmpCompressorEnvelopeFollower;
+    EnvelopeFollower<float, EnvelopeType::RMS> preAmpCompressorEnvelopeFollower;
     GainComputer<float, CompressorPolicy<float>> preAmpCompressorGainComputer;
     EnvelopeFollower<float, EnvelopeType::RMS> powerAmpCompressorEnvelopeFollower;
     GainComputer<float, CompressorPolicy<float>> powerAmpCompressorGainComputer;
