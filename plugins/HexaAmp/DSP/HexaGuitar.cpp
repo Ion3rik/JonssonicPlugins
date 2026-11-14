@@ -288,6 +288,11 @@ void HexaGuitar::setColor(float colorPercent, bool /*skipSmoothing*/) {
     cabinetFilter.section(12).setFrequency(Frequency<float>::Hertz(lowpassFrequency));
 }
 
+void HexaGuitar::setTiltFrequency(float hertz, bool /*skipSmoothing*/) {
+    float frequency = std::clamp(hertz, 500.0f, 1500.0f);
+    preFilter.section(1).setFrequency(Frequency<float>::Hertz(frequency));
+}
+
 void HexaGuitar::setTilt(float tiltPercent, bool skipSmoothing) {
     // Implementation for setting body
     float tiltDb = PRE_TILT_MIN_DB + (PRE_TILT_MAX_DB - PRE_TILT_MIN_DB) * (tiltPercent * 0.01);

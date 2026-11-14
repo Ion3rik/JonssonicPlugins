@@ -2,15 +2,15 @@
 #include <array>
 
 #include "PluginProcessor.h"
-#include "HexaGuitarFonts.h"
+#include <gui/polygon_gui/PolygonFonts.h>
 #include <MinimalJuceHeader.h>
 #include <gui/polygon_gui/PolygonPanel.h>
 #include <parameters/ParameterIdUtils.h>
 
-class HexaGuitarAudioProcessorEditor : public juce::AudioProcessorEditor {
+class HexaAmpAudioProcessorEditor : public juce::AudioProcessorEditor {
   public:
-    HexaGuitarAudioProcessorEditor(HexaGuitarAudioProcessor&);
-    ~HexaGuitarAudioProcessorEditor() override;
+    HexaAmpAudioProcessorEditor(HexaAmpAudioProcessor&);
+    ~HexaAmpAudioProcessorEditor() override;
     void paint(juce::Graphics&) override;
     void resized() override;
 
@@ -158,11 +158,11 @@ class HexaGuitarAudioProcessorEditor : public juce::AudioProcessorEditor {
 
     class VersionHotspot : public juce::Component {
       public:
-        explicit VersionHotspot(HexaGuitarAudioProcessorEditor& editor) : editor(editor) {}
+        explicit VersionHotspot(HexaAmpAudioProcessorEditor& editor) : editor(editor) {}
         void mouseDoubleClick(const juce::MouseEvent&) override { editor.toggleDevelopmentPanel(); }
 
       private:
-        HexaGuitarAudioProcessorEditor& editor;
+        HexaAmpAudioProcessorEditor& editor;
     };
 
     class TrimmerLookAndFeel : public juce::LookAndFeel_V4 {
@@ -177,7 +177,7 @@ class HexaGuitarAudioProcessorEditor : public juce::AudioProcessorEditor {
         }
 
         juce::Font getLabelFont(juce::Label&) override {
-            return HexaGuitarFonts::font(14.0f);
+            return jnsc::juce_interface::PolygonFonts::font(14.0f);
         }
 
         bool areScrollbarButtonsVisible() override { return false; }
@@ -236,6 +236,37 @@ class HexaGuitarAudioProcessorEditor : public juce::AudioProcessorEditor {
 
     };
 
+    class ModeButton : public juce::Button {
+      public:
+        ModeButton() : juce::Button("Amp mode") {
+            setClickingTogglesState(true);
+            setMouseCursor(juce::MouseCursor::PointingHandCursor);
+        }
+
+        void setMode(int mode) {
+            setToggleState(mode != 0, juce::dontSendNotification);
+            setButtonText(mode != 0 ? "B" : "G");
+            repaint();
+        }
+
+        void paintButton(juce::Graphics& g, bool, bool) override {
+            juce::GlyphArrangement lettering;
+            lettering.addLineOfText(jnsc::juce_interface::PolygonFonts::font(22.0f, true),
+                                    getButtonText(), 0.0f, 0.0f);
+            const auto inkBounds = lettering.getBoundingBox(0, -1, true);
+            const auto area = getLocalBounds().toFloat().reduced(5.0f);
+            const float scale = juce::jmin(area.getWidth() / juce::jmax(1.0f, inkBounds.getWidth()),
+                                          area.getHeight() / juce::jmax(1.0f, inkBounds.getHeight()));
+            const auto transform = juce::AffineTransform::translation(-inkBounds.getCentreX(), -inkBounds.getCentreY())
+                                       .scaled(scale)
+                                       .translated(area.getCentreX(), area.getCentreY());
+            g.setColour(ink);
+            lettering.draw(g, transform);
+        }
+
+        juce::Colour ink = juce::Colours::white;
+    };
+
     void applyMonochrome();
     bool darkMode = true;
     juce::Colour selectedColour = juce::Colours::white;
@@ -247,12 +278,14 @@ class HexaGuitarAudioProcessorEditor : public juce::AudioProcessorEditor {
     void toggleDevelopmentPanel();
 
     // We need a reference to the processor object in order to access its parameters
-    HexaGuitarAudioProcessor& audioProcessor;
+    HexaAmpAudioProcessor& audioProcessor;
 
     // Polygon parameter panel
     jnsc::juce_interface::PolygonPanel polygonPanel;
 
     LogoDisplay logoDisplay;
+    ModeButton modeButton;
+    std::unique_ptr<juce::ParameterAttachment> modeAttachment;
     juce::Component developmentPanel;
     juce::Viewport developmentViewport;
     juce::Label developmentVersion;
@@ -263,5 +296,5 @@ class HexaGuitarAudioProcessorEditor : public juce::AudioProcessorEditor {
     std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 11> developmentAttachments;
     bool developmentVisible = false;
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(HexaGuitarAudioProcessorEditor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(HexaAmpAudioProcessorEditor)
 };

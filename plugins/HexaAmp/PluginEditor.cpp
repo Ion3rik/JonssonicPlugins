@@ -1,13 +1,22 @@
 #include "PluginEditor.h"
 #include <utils/ResourceUtils.h>
 
-HexaGuitarAudioProcessorEditor::HexaGuitarAudioProcessorEditor(HexaGuitarAudioProcessor& p)
+HexaAmpAudioProcessorEditor::HexaAmpAudioProcessorEditor(HexaAmpAudioProcessor& p)
     : AudioProcessorEditor(p), audioProcessor(p),
-      polygonPanel(audioProcessor.getAPVTS(), "HEXA-GUITAR", "J O N S S O N I C",
-                   juce::String("v") + JucePlugin_VersionString) {
-    polygonPanel.setTypefaces(HexaGuitarFonts::regular(), HexaGuitarFonts::bold());
+      polygonPanel(
+          audioProcessor.getAPVTS(), "HEXA-AMP", "J O N S S O N I C", juce::String("v") + JucePlugin_VersionString) {
     setOpaque(true);
     addAndMakeVisible(polygonPanel);
+    addAndMakeVisible(modeButton);
+    auto* mode = audioProcessor.getAPVTS().getParameter(jnsc::juce_interface::idToString(HexaAmpParams::ID::AmpMode));
+    modeAttachment = std::make_unique<juce::ParameterAttachment>(
+        *mode,
+        [this](float value) { modeButton.setMode(static_cast<int>(value)); },
+        nullptr);
+    modeButton.onClick = [this] {
+        modeAttachment->setValueAsCompleteGesture(modeButton.getToggleState() ? 1.0f : 0.0f);
+    };
+    modeAttachment->sendInitialUpdate();
     setSize(512, 512);
     loadLogo();
     logoDisplay.colour = polygonPanel.getCentralDisplay().getBrandColour();
@@ -18,31 +27,31 @@ HexaGuitarAudioProcessorEditor::HexaGuitarAudioProcessorEditor(HexaGuitarAudioPr
     developmentViewport.setScrollBarThickness(12);
     developmentViewport.getVerticalScrollBar().setLookAndFeel(&trimmerLookAndFeel);
     developmentVersion.setText(juce::String("v") + JucePlugin_VersionString, juce::dontSendNotification);
-    developmentVersion.setFont(HexaGuitarFonts::font(12.0f));
+    developmentVersion.setFont(jnsc::juce_interface::PolygonFonts::font(12.0f));
     developmentVersion.setJustificationType(juce::Justification::centredRight);
     developmentVersion.setBorderSize(juce::BorderSize<int>(0));
     addChildComponent(developmentVersion);
     const auto developmentColour = polygonPanel.getCentralDisplay().getBrandColour();
     developmentVersion.setColour(juce::Label::textColourId, developmentColour);
-    using ID = HexaGuitarParams::ID;
+    using ID = HexaAmpParams::ID;
     const std::array<ID, 11> trimIDs{ID::PreAmpCompressorAttack,
-                                    ID::PreAmpCompressorRelease,
-                                    ID::PreAmpCompressorThresholdMin,
-                                    ID::PreAmpCompressorThresholdMax,
-                                    ID::PowerAmpCompressorAttack,
-                                    ID::PowerAmpCompressorRelease,
-                                    ID::PowerAmpCompressorThresholdMin,
-                                    ID::PowerAmpCompressorThresholdMax,
-                                    ID::PreAmpMakeup,
-                                    ID::PowerAmpMakeup,
-                                    ID::PowerAmpShape};
+                                     ID::PreAmpCompressorRelease,
+                                     ID::PreAmpCompressorThresholdMin,
+                                     ID::PreAmpCompressorThresholdMax,
+                                     ID::PowerAmpCompressorAttack,
+                                     ID::PowerAmpCompressorRelease,
+                                     ID::PowerAmpCompressorThresholdMin,
+                                     ID::PowerAmpCompressorThresholdMax,
+                                     ID::PreAmpMakeup,
+                                     ID::PowerAmpMakeup,
+                                     ID::PowerAmpShape};
     for (size_t i = 0; i < trimIDs.size(); ++i) {
         const auto paramID = jnsc::juce_interface::idToString(trimIDs[i]);
         auto* parameter = audioProcessor.getAPVTS().getParameter(paramID);
         auto& label = developmentLabels[i];
         auto& slider = developmentSliders[i];
         label.setText(parameter->getName(64), juce::dontSendNotification);
-        label.setFont(HexaGuitarFonts::font(14.0f));
+        label.setFont(jnsc::juce_interface::PolygonFonts::font(14.0f));
         label.setJustificationType(juce::Justification::centredLeft);
         label.setColour(juce::Label::textColourId, developmentColour);
         developmentPanel.addAndMakeVisible(label);
@@ -73,7 +82,7 @@ HexaGuitarAudioProcessorEditor::HexaGuitarAudioProcessorEditor(HexaGuitarAudioPr
     addAndMakeVisible(versionHotspot);
     addAndMakeVisible(diceButton);
     diceButton.onClick = [this] {
-        using ID = HexaGuitarParams::ID;
+        using ID = HexaAmpParams::ID;
         for (auto id : {ID::Drive, ID::Bite, ID::Squish, ID::Color, ID::Tilt}) {
             auto* parameter = audioProcessor.getAPVTS().getParameter(jnsc::juce_interface::idToString(id));
             parameter->beginChangeGesture();
@@ -92,7 +101,7 @@ HexaGuitarAudioProcessorEditor::HexaGuitarAudioProcessorEditor(HexaGuitarAudioPr
         applyMonochrome();
     };
     paletteButton.onPopup = [this] {
-        auto safe = juce::Component::SafePointer<HexaGuitarAudioProcessorEditor>(this);
+        auto safe = juce::Component::SafePointer<HexaAmpAudioProcessorEditor>(this);
         const auto ink = darkMode ? selectedColour : juce::Colours::black;
         const auto paper = darkMode ? juce::Colours::black : selectedColour;
         auto choices = std::make_unique<PaletteChoices>(selectedColour, ink, paper, [safe](juce::Colour color) {
@@ -111,6 +120,7 @@ HexaGuitarAudioProcessorEditor::HexaGuitarAudioProcessorEditor(HexaGuitarAudioPr
         darkMode = !darkMode;
         applyMonochrome();
     };
+    polygonPanel.addFooterHelp(modeButton, "Mode", "Switch between guitar (G) and bass (B) modes.");
     polygonPanel.addFooterHelp(diceButton,
                                "Randomize",
                                "Randomize Drive, Bite, Squish, Color and Tilt. Level stays fixed.");
@@ -122,7 +132,7 @@ HexaGuitarAudioProcessorEditor::HexaGuitarAudioProcessorEditor(HexaGuitarAudioPr
     resized();
 }
 
-HexaGuitarAudioProcessorEditor::~HexaGuitarAudioProcessorEditor() {
+HexaAmpAudioProcessorEditor::~HexaAmpAudioProcessorEditor() {
     if (palettePopup != nullptr) {
         palettePopup->setLookAndFeel(nullptr);
         palettePopup->dismiss();
@@ -133,14 +143,16 @@ HexaGuitarAudioProcessorEditor::~HexaGuitarAudioProcessorEditor() {
 }
 
 //==============================================================================
-void HexaGuitarAudioProcessorEditor::paint(juce::Graphics& g) {
+void HexaAmpAudioProcessorEditor::paint(juce::Graphics& g) {
     g.fillAll(darkMode ? juce::Colours::black : selectedColour);
 }
 
-void HexaGuitarAudioProcessorEditor::applyMonochrome() {
+void HexaAmpAudioProcessorEditor::applyMonochrome() {
     const auto ink = darkMode ? selectedColour : juce::Colours::black;
     const auto paper = darkMode ? juce::Colours::black : selectedColour;
     polygonPanel.setMonochrome(darkMode, selectedColour);
+    modeButton.ink = ink;
+    modeButton.repaint();
     logoDisplay.colour = ink;
     logoDisplay.repaint();
     developmentVersion.setColour(juce::Label::textColourId, ink);
@@ -162,7 +174,8 @@ void HexaGuitarAudioProcessorEditor::applyMonochrome() {
     repaint();
 }
 
-void HexaGuitarAudioProcessorEditor::resized() {
+void HexaAmpAudioProcessorEditor::resized() {
+    modeButton.setBounds(getWidth() - 168, getHeight() - 48, 32, 32);
     diceButton.setBounds(getWidth() - 128, getHeight() - 48, 32, 32);
     paletteButton.setBounds(getWidth() - 88, getHeight() - 48, 32, 32);
     themeToggle.setBounds(getWidth() - 48, getHeight() - 48, 32, 32);
@@ -191,7 +204,7 @@ void HexaGuitarAudioProcessorEditor::resized() {
     versionHotspot.setBounds(getWidth() - 112, 16, 96, 20);
 }
 
-void HexaGuitarAudioProcessorEditor::toggleDevelopmentPanel() {
+void HexaAmpAudioProcessorEditor::toggleDevelopmentPanel() {
     developmentVisible = !developmentVisible;
     polygonPanel.setVisible(!developmentVisible);
     logoDisplay.setVisible(!developmentVisible);
@@ -200,7 +213,7 @@ void HexaGuitarAudioProcessorEditor::toggleDevelopmentPanel() {
     versionHotspot.toFront(false);
 }
 
-void HexaGuitarAudioProcessorEditor::loadLogo() {
+void HexaAmpAudioProcessorEditor::loadLogo() {
     const auto logoFile = jnsc::juce_interface::getResourceFile("logos/jonssonic_logo.svg");
     auto svg = juce::XmlDocument::parse(logoFile);
     if (svg == nullptr)

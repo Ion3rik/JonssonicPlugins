@@ -167,6 +167,7 @@ class HexaGuitar {
      * @param skipSmoothing If true, skip smoothing and set immediately.
      */
     void setTilt(float tiltPercent, bool skipSmoothing = false);
+    void setTiltFrequency(float hertz, bool skipSmoothing = false);
 
     /// Get number of channels.
     size_t getNumChannels() const { return 1; }

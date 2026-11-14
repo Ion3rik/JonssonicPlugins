@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include "PolygonFonts.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 
 namespace jnsc::juce_interface {
@@ -177,7 +178,7 @@ class PolygonCentralDisplay : public juce::Component {
         const auto& typeface = useBold ? boldTypeface : regularTypeface;
         if (typeface != nullptr)
             return juce::FontOptions(typeface).withHeight(height);
-        return juce::FontOptions("Avenir", height, useBold ? juce::Font::bold : juce::Font::plain);
+        return juce::FontOptions(useBold ? PolygonFonts::bold() : PolygonFonts::regular()).withHeight(height);
     }
 
     juce::Typeface::Ptr regularTypeface;

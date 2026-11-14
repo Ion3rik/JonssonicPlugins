@@ -18,6 +18,7 @@ class PolygonSegmentSlider : public juce::Slider {
     static constexpr int endPadding = 12;
 
     std::function<void()> onHover;
+    std::function<void()> onSecondaryModeChange;
 
     PolygonSegmentSlider() : juce::Slider(juce::Slider::LinearHorizontal, juce::Slider::NoTextBox) {
         setRange(0.0, 1.0, 0.0);
@@ -46,8 +47,8 @@ class PolygonSegmentSlider : public juce::Slider {
             return;
         secondaryActive = active;
         repaint();
-        if (onHover)
-            onHover();
+        if (onSecondaryModeChange)
+            onSecondaryModeChange();
     }
 
     void modifierKeysChanged(const juce::ModifierKeys& modifiers) override {
@@ -57,11 +58,6 @@ class PolygonSegmentSlider : public juce::Slider {
 
     void mouseMove(const juce::MouseEvent& event) override {
         updateSecondaryMode(event.mods.isShiftDown());
-    }
-
-    void mouseExit(const juce::MouseEvent& event) override {
-        juce::Slider::mouseExit(event);
-        updateSecondaryMode(false);
     }
 
     void paint(juce::Graphics& g) override {
@@ -160,7 +156,7 @@ class PolygonSegmentSlider : public juce::Slider {
             return;
         isDraggingVertically = false;
         dragNotification.reset();
-        updateSecondaryMode(isMouseOver() && event.mods.isShiftDown());
+        updateSecondaryMode(event.mods.isShiftDown());
     }
 
     void enablementChanged() override {

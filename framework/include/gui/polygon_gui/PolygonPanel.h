@@ -5,6 +5,7 @@
 #pragma once
 
 #include "PolygonCentralDisplay.h"
+#include "PolygonFonts.h"
 #include "PolygonSegmentSlider.h"
 #include <algorithm>
 #include <cmath>
@@ -107,9 +108,8 @@ class PolygonPanel : public juce::Component, private juce::Timer {
     }
 
     juce::FontOptions fontOptions(float height) const {
-        if (regularTypeface != nullptr)
-            return juce::FontOptions(regularTypeface).withHeight(height);
-        return juce::FontOptions("Avenir", height, juce::Font::plain);
+        return juce::FontOptions(regularTypeface != nullptr ? regularTypeface : PolygonFonts::regular())
+            .withHeight(height);
     }
 
     juce::Typeface::Ptr regularTypeface;
@@ -154,9 +154,12 @@ class PolygonPanel : public juce::Component, private juce::Timer {
     std::unique_ptr<juce::TooltipWindow> tooltipWindow;
 
     void timerCallback() override {
+        auto* editor = findParentComponentOfClass<juce::AudioProcessorEditor>();
+        const bool mouseOverGui = editor != nullptr ? editor->isMouseOver(true) : isMouseOver(true);
+        const bool secondaryActive = isShowing() && isEnabled() && mouseOverGui &&
+                                     juce::ModifierKeys::getCurrentModifiersRealtime().isShiftDown();
         for (auto& segment : segments)
-            segment.slider->updateSecondaryMode(isEnabled() && segment.slider->isMouseOver() &&
-                                               juce::ModifierKeys::getCurrentModifiersRealtime().isShiftDown());
+            segment.slider->updateSecondaryMode(secondaryActive);
         if (isShowing() && !juce::ModifierKeys::getCurrentModifiersRealtime().isAnyMouseButtonDown()) {
             for (const auto& help : footerHelp) {
                 if (help.component != nullptr && help.component->isMouseOver(true)) {
@@ -303,6 +306,10 @@ class PolygonPanel : public juce::Component, private juce::Timer {
             };
 
             sliderPtr->onHover = [this, sliderPtr, paramName] { publishActiveValue(*sliderPtr, paramName); };
+            sliderPtr->onSecondaryModeChange = [this, sliderPtr, paramName] {
+                if (activeSegment == sliderPtr)
+                    publishActiveValue(*sliderPtr, paramName);
+            };
 
             sliderAttachments.emplace_back(
                 std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(apvts, paramID, *sliderPtr));

@@ -26,6 +26,14 @@ file(GLOB_RECURSE FRAMEWORK_SOURCES
 # Framework Library
 # ============================================================
 
+juce_add_binary_data(PolygonFontResources
+    NAMESPACE PolygonFontData
+    HEADER_NAME PolygonFontData.h
+    SOURCES
+        ${CMAKE_CURRENT_SOURCE_DIR}/../resources/fonts/Jost/JostRegular.ttf
+        ${CMAKE_CURRENT_SOURCE_DIR}/../resources/fonts/Jost/JostBold.ttf
+)
+
 add_library(JonssonicFramework STATIC
     ${FRAMEWORK_HEADERS}
     ${FRAMEWORK_SOURCES}
@@ -45,6 +53,7 @@ target_include_directories(JonssonicFramework
 # Link JUCE dependencies
 target_link_libraries(JonssonicFramework
     PUBLIC
+        PolygonFontResources
         juce::juce_audio_processors
         juce::juce_gui_basics
         juce::juce_data_structures

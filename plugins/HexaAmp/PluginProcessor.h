@@ -5,10 +5,10 @@
 #include <MinimalJuceHeader.h>
 #include <parameters/ParameterManager.h>
 
-class HexaGuitarAudioProcessor : public juce::AudioProcessor {
+class HexaAmpAudioProcessor : public juce::AudioProcessor {
   public:
-    HexaGuitarAudioProcessor();
-    ~HexaGuitarAudioProcessor() override;
+    HexaAmpAudioProcessor();
+    ~HexaAmpAudioProcessor() override;
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
     void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
@@ -38,10 +38,11 @@ class HexaGuitarAudioProcessor : public juce::AudioProcessor {
 
   private:
     // DSP objects and buffers
-    jnsc::hexa_guitar::HexaGuitar hexaGuitar; // Amp effect processor
+    jnsc::hexa_guitar::HexaGuitar hexaAmp; // Amp effect processor
     bool effectPrepared = false;
+    bool bassMode = false;
 
     // Parameter manager
-    jnsc::juce_interface::ParameterManager<HexaGuitarParams::ID> parameterManager;
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(HexaGuitarAudioProcessor)
+    jnsc::juce_interface::ParameterManager<HexaAmpParams::ID> parameterManager;
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(HexaAmpAudioProcessor)
 };
