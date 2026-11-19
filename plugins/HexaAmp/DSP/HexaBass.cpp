@@ -27,8 +27,9 @@ void HexaBass::prepare(size_t newMaxBlockSize, float newSampleRate) {
     preFilter.setResponse(Response::Highpass);
     preFilter.setFrequency(Frequency<float>::Hertz(PRE_HIGH_PASS_CUTOFF_HZ));
 
-    // Prepare the crossover filter
-    xover.prepare(1, sampleRate);
+    // Prepare the crossover filter at the same rate where it is processed
+    // (inside the oversampled loop).
+    xover.prepare(1, OVERSAMPLING_FACTOR * sampleRate);
 
     // Prepare interstage highpass, lowpass, and mid boost
     interstageFilter.prepare(1, OVERSAMPLING_FACTOR * sampleRate, 2);
@@ -41,23 +42,18 @@ void HexaBass::prepare(size_t newMaxBlockSize, float newSampleRate) {
 
     // Prepare color filter (low-shelf, peak, peak, high-shelf)
     colorFilter.prepare(1, sampleRate, 4);
-    auto lowshelf = colorFilter.section(0);
-    auto lowmid = colorFilter.section(1);
-    auto highmid = colorFilter.section(2);
-    auto highshelf = colorFilter.section(3);
+    colorFilter.section(0).setResponse(Response::Lowshelf);
+    colorFilter.section(0).setQ(color_data::lowShelfQ);
+    colorFilter.section(0).setFrequency(Frequency<float>::Hertz(color_data::lowShelfFrequencyHz));
 
-    lowshelf.setResponse(Response::Lowshelf);
-    lowshelf.setQ(color_data::lowShelfQ);
-    lowshelf.setFrequency(Frequency<float>::Hertz(color_data::lowShelfFrequencyHz));
+    colorFilter.section(1).setResponse(Response::Peak);
+    colorFilter.section(1).setQ(color_data::lowMidQ);
 
-    lowmid.setResponse(Response::Peak);
-    lowmid.setQ(color_data::lowMidQ);
+    colorFilter.section(2).setResponse(Response::Peak);
+    colorFilter.section(2).setQ(color_data::highMidQ);
 
-    highmid.setResponse(Response::Peak);
-    highmid.setQ(color_data::highMidQ);
-
-    highshelf.setResponse(Response::Highshelf);
-    highshelf.setQ(color_data::highShelfQ);
+    colorFilter.section(3).setResponse(Response::Highshelf);
+    colorFilter.section(3).setQ(color_data::highShelfQ);
 
     // Prepare envelope follower
     lowBandEnvelopeFollower.prepare(1, OVERSAMPLING_FACTOR * sampleRate);
@@ -218,8 +214,7 @@ void HexaBass::updateDynamicsThresholds(bool skipSmoothing) {
     lowBandGainComputer.setThreshold(thresholdDb, skipSmoothing);
     float highLow = std::min(highBandCompressorThresholdMinDb, highBandCompressorThresholdMaxDb);
     float highHigh = std::max(highBandCompressorThresholdMinDb, highBandCompressorThresholdMaxDb);
-    highBandGainComputer.setThreshold(highHigh + (highLow - highHigh) * squishAmount,
-                                      skipSmoothing);
+    highBandGainComputer.setThreshold(highHigh + (highLow - highHigh) * squishAmount, skipSmoothing);
 }
 
 void HexaBass::setLevel(float gainPercent, bool skipSmoothing) {
@@ -244,9 +239,8 @@ void HexaBass::setPowerAmpCompressorAttack(float milliseconds, bool skipSmoothin
 }
 
 void HexaBass::setPowerAmpCompressorRelease(float milliseconds, bool skipSmoothing) {
-    highBandEnvelopeFollower.setReleaseTime(
-        Time<float>::Milliseconds(std::clamp(milliseconds, 5.0f, 2000.0f)),
-        skipSmoothing);
+    highBandEnvelopeFollower.setReleaseTime(Time<float>::Milliseconds(std::clamp(milliseconds, 5.0f, 2000.0f)),
+                                            skipSmoothing);
 }
 
 void HexaBass::setMidBoostFrequency(float hertz, bool /*skipSmoothing*/) {
@@ -283,20 +277,20 @@ void HexaBass::setColor(float colorPercent, bool /*skipSmoothing*/) {
     const auto gain = [t](float a, float b) { return a + t * (b - a); };
     const auto geometric = [t](float a, float b) { return std::exp(std::log(a) + t * (std::log(b) - std::log(a))); };
     colorFilter.section(0).setFrequency(Frequency<float>::Hertz(color_data::lowShelfFrequencyHz));
-    colorFilter.section(0).setGain(Gain<float>::Decibels(
-        gain(color_data::lowShelfGainDb[0], color_data::lowShelfGainDb[1])));
-    colorFilter.section(1).setFrequency(Frequency<float>::Hertz(
-        geometric(color_data::lowMidFrequencyHz[0], color_data::lowMidFrequencyHz[1])));
-    colorFilter.section(1).setGain(Gain<float>::Decibels(
-        gain(color_data::lowMidGainDb[0], color_data::lowMidGainDb[1])));
-    colorFilter.section(2).setFrequency(Frequency<float>::Hertz(
-        geometric(color_data::highMidFrequencyHz[0], color_data::highMidFrequencyHz[1])));
-    colorFilter.section(2).setGain(Gain<float>::Decibels(
-        gain(color_data::highMidGainDb[0], color_data::highMidGainDb[1])));
-    colorFilter.section(3).setFrequency(Frequency<float>::Hertz(
-        geometric(color_data::highShelfFrequencyHz[0], color_data::highShelfFrequencyHz[1])));
-    colorFilter.section(3).setGain(Gain<float>::Decibels(
-        gain(color_data::highShelfGainDb[0], color_data::highShelfGainDb[1])));
+    colorFilter.section(0).setGain(
+        Gain<float>::Decibels(gain(color_data::lowShelfGainDb[0], color_data::lowShelfGainDb[1])));
+    colorFilter.section(1).setFrequency(
+        Frequency<float>::Hertz(geometric(color_data::lowMidFrequencyHz[0], color_data::lowMidFrequencyHz[1])));
+    colorFilter.section(1).setGain(
+        Gain<float>::Decibels(gain(color_data::lowMidGainDb[0], color_data::lowMidGainDb[1])));
+    colorFilter.section(2).setFrequency(
+        Frequency<float>::Hertz(geometric(color_data::highMidFrequencyHz[0], color_data::highMidFrequencyHz[1])));
+    colorFilter.section(2).setGain(
+        Gain<float>::Decibels(gain(color_data::highMidGainDb[0], color_data::highMidGainDb[1])));
+    colorFilter.section(3).setFrequency(
+        Frequency<float>::Hertz(geometric(color_data::highShelfFrequencyHz[0], color_data::highShelfFrequencyHz[1])));
+    colorFilter.section(3).setGain(
+        Gain<float>::Decibels(gain(color_data::highShelfGainDb[0], color_data::highShelfGainDb[1])));
 }
 
 void HexaBass::setTiltFrequency(float hertz, bool /*skipSmoothing*/) {
