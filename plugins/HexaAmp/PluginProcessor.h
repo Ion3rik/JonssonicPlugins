@@ -1,7 +1,8 @@
 #pragma once
 
-#include "Params.h"
+#include "DSP/HexaBass.h"
 #include "DSP/HexaGuitar.h"
+#include "Params.h"
 #include <MinimalJuceHeader.h>
 #include <parameters/ParameterManager.h>
 
@@ -38,7 +39,8 @@ class HexaAmpAudioProcessor : public juce::AudioProcessor {
 
   private:
     // DSP objects and buffers
-    jnsc::hexa_guitar::HexaGuitar hexaAmp; // Amp effect processor
+    jnsc::hexa_guitar::HexaGuitar hexaGuitar;
+    jnsc::hexa_bass::HexaBass hexaBass;
     bool effectPrepared = false;
     bool bassMode = false;
 

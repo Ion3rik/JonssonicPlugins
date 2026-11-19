@@ -12,6 +12,10 @@ add_plugin(HexaAmp
         PluginProcessor.h
         PluginEditor.cpp
         PluginEditor.h
+        Params.h
+        ParamsIDs.h
+        ParamsGuitar.h
+        ParamsBass.h
         DSP/HexaGuitar.h
         DSP/HexaGuitar.cpp
         DSP/HexaBass.h

@@ -14,85 +14,121 @@ HexaAmpAudioProcessor::HexaAmpAudioProcessor()
 
     parameterManager.on(ID::Drive, [this](float value, bool skipSmoothing) {
         if (effectPrepared)
-            hexaAmp.setDrive(value, skipSmoothing);
+            hexaGuitar.setDrive(value, skipSmoothing);
     });
 
     parameterManager.on(ID::Bite, [this](float value, bool skipSmoothing) {
         if (effectPrepared)
-            hexaAmp.setBite(value, skipSmoothing);
+            hexaGuitar.setBite(value, skipSmoothing);
     });
 
     parameterManager.on(ID::Squish, [this](float value, bool skipSmoothing) {
         if (effectPrepared)
-            hexaAmp.setSquish(value, skipSmoothing);
+            hexaGuitar.setSquish(value, skipSmoothing);
     });
 
     parameterManager.on(ID::Level, [this](float value, bool skipSmoothing) {
         if (effectPrepared)
-            hexaAmp.setLevel(value, skipSmoothing);
+            hexaGuitar.setLevel(value, skipSmoothing);
     });
 
     parameterManager.on(ID::Color, [this](float value, bool skipSmoothing) {
         if (effectPrepared)
-            hexaAmp.setColor(value, skipSmoothing);
+            hexaGuitar.setColor(value, skipSmoothing);
     });
 
     parameterManager.on(ID::Tilt, [this](float value, bool skipSmoothing) {
         if (effectPrepared)
-            hexaAmp.setTilt(value, skipSmoothing);
+            hexaGuitar.setTilt(value, skipSmoothing);
     });
     parameterManager.on(ID::TiltFrequency, [this](float value, bool skipSmoothing) {
         if (effectPrepared)
-            hexaAmp.setTiltFrequency(value, skipSmoothing);
+            hexaGuitar.setTiltFrequency(value, skipSmoothing);
     });
     parameterManager.on(ID::PreAmpCompressorAttack, [this](float value, bool skipSmoothing) {
         if (effectPrepared)
-            hexaAmp.setPreAmpCompressorAttack(value, skipSmoothing);
+            hexaGuitar.setPreAmpCompressorAttack(value, skipSmoothing);
     });
     parameterManager.on(ID::PreAmpCompressorRelease, [this](float value, bool skipSmoothing) {
         if (effectPrepared)
-            hexaAmp.setPreAmpCompressorRelease(value, skipSmoothing);
+            hexaGuitar.setPreAmpCompressorRelease(value, skipSmoothing);
     });
     parameterManager.on(ID::PowerAmpCompressorAttack, [this](float value, bool skipSmoothing) {
         if (effectPrepared)
-            hexaAmp.setPowerAmpCompressorAttack(value, skipSmoothing);
+            hexaGuitar.setPowerAmpCompressorAttack(value, skipSmoothing);
     });
     parameterManager.on(ID::PowerAmpCompressorRelease, [this](float value, bool skipSmoothing) {
         if (effectPrepared)
-            hexaAmp.setPowerAmpCompressorRelease(value, skipSmoothing);
+            hexaGuitar.setPowerAmpCompressorRelease(value, skipSmoothing);
     });
     parameterManager.on(ID::MidBoostFrequency, [this](float value, bool skipSmoothing) {
         if (effectPrepared)
-            hexaAmp.setMidBoostFrequency(value, skipSmoothing);
+            hexaGuitar.setMidBoostFrequency(value, skipSmoothing);
     });
     parameterManager.on(ID::PowerAmpShape, [this](float value, bool skipSmoothing) {
         if (effectPrepared)
-            hexaAmp.setPowerAmpShape(value, skipSmoothing);
+            hexaGuitar.setPowerAmpShape(value, skipSmoothing);
     });
     parameterManager.on(ID::PreAmpCompressorThresholdMin, [this](float value, bool skipSmoothing) {
         if (effectPrepared)
-            hexaAmp.setPreAmpCompressorThresholdMin(value, skipSmoothing);
+            hexaGuitar.setPreAmpCompressorThresholdMin(value, skipSmoothing);
     });
     parameterManager.on(ID::PreAmpCompressorThresholdMax, [this](float value, bool skipSmoothing) {
         if (effectPrepared)
-            hexaAmp.setPreAmpCompressorThresholdMax(value, skipSmoothing);
+            hexaGuitar.setPreAmpCompressorThresholdMax(value, skipSmoothing);
     });
     parameterManager.on(ID::PowerAmpCompressorThresholdMin, [this](float value, bool skipSmoothing) {
         if (effectPrepared)
-            hexaAmp.setPowerAmpCompressorThresholdMin(value, skipSmoothing);
+            hexaGuitar.setPowerAmpCompressorThresholdMin(value, skipSmoothing);
     });
     parameterManager.on(ID::PowerAmpCompressorThresholdMax, [this](float value, bool skipSmoothing) {
         if (effectPrepared)
-            hexaAmp.setPowerAmpCompressorThresholdMax(value, skipSmoothing);
+            hexaGuitar.setPowerAmpCompressorThresholdMax(value, skipSmoothing);
     });
     parameterManager.on(ID::PreAmpMakeup, [this](float value, bool skipSmoothing) {
         if (effectPrepared)
-            hexaAmp.setPreAmpMakeup(value, skipSmoothing);
+            hexaGuitar.setPreAmpMakeup(value, skipSmoothing);
     });
     parameterManager.on(ID::PowerAmpMakeup, [this](float value, bool skipSmoothing) {
         if (effectPrepared)
-            hexaAmp.setPowerAmpMakeup(value, skipSmoothing);
+            hexaGuitar.setPowerAmpMakeup(value, skipSmoothing);
     });
+
+    const auto bindBass = [this](ID id, auto setter) {
+        parameterManager.on(id, [this, setter](float value, bool skipSmoothing) {
+            if (effectPrepared)
+                setter(hexaBass, value, skipSmoothing);
+        });
+    };
+    bindBass(ID::BassDrive, [](auto& dsp, float value, bool skip) { dsp.setDrive(value, skip); });
+    bindBass(ID::BassBite, [](auto& dsp, float value, bool skip) { dsp.setBite(value, skip); });
+    bindBass(ID::BassSquish, [](auto& dsp, float value, bool skip) { dsp.setSquish(value, skip); });
+    bindBass(ID::BassLevel, [](auto& dsp, float value, bool skip) { dsp.setLevel(value, skip); });
+    bindBass(ID::BassColor, [](auto& dsp, float value, bool skip) { dsp.setColor(value, skip); });
+    bindBass(ID::BassTilt, [](auto& dsp, float value, bool skip) { dsp.setTilt(value, skip); });
+    bindBass(ID::BassTiltFrequency, [](auto& dsp, float value, bool skip) { dsp.setTiltFrequency(value, skip); });
+    bindBass(ID::BassPreAmpCompressorAttack,
+             [](auto& dsp, float value, bool skip) { dsp.setPreAmpCompressorAttack(value, skip); });
+    bindBass(ID::BassPreAmpCompressorRelease,
+             [](auto& dsp, float value, bool skip) { dsp.setPreAmpCompressorRelease(value, skip); });
+    bindBass(ID::BassPowerAmpCompressorAttack,
+             [](auto& dsp, float value, bool skip) { dsp.setPowerAmpCompressorAttack(value, skip); });
+    bindBass(ID::BassPowerAmpCompressorRelease,
+             [](auto& dsp, float value, bool skip) { dsp.setPowerAmpCompressorRelease(value, skip); });
+    bindBass(ID::BassMidBoostFrequency,
+             [](auto& dsp, float value, bool skip) { dsp.setMidBoostFrequency(value, skip); });
+    bindBass(ID::BassPowerAmpShape,
+             [](auto& dsp, float value, bool skip) { dsp.setPowerAmpShape(value, skip); });
+    bindBass(ID::BassPreAmpCompressorThresholdMin,
+             [](auto& dsp, float value, bool skip) { dsp.setPreAmpCompressorThresholdMin(value, skip); });
+    bindBass(ID::BassPreAmpCompressorThresholdMax,
+             [](auto& dsp, float value, bool skip) { dsp.setPreAmpCompressorThresholdMax(value, skip); });
+    bindBass(ID::BassPowerAmpCompressorThresholdMin,
+             [](auto& dsp, float value, bool skip) { dsp.setPowerAmpCompressorThresholdMin(value, skip); });
+    bindBass(ID::BassPowerAmpCompressorThresholdMax,
+             [](auto& dsp, float value, bool skip) { dsp.setPowerAmpCompressorThresholdMax(value, skip); });
+    bindBass(ID::BassPreAmpMakeup, [](auto& dsp, float value, bool skip) { dsp.setPreAmpMakeup(value, skip); });
+    bindBass(ID::BassPowerAmpMakeup, [](auto& dsp, float value, bool skip) { dsp.setPowerAmpMakeup(value, skip); });
 }
 
 HexaAmpAudioProcessor::~HexaAmpAudioProcessor() {}
@@ -109,8 +145,14 @@ bool HexaAmpAudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) c
 void HexaAmpAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     effectPrepared = false;
     // Prepare all DSP objects and buffers here
-    hexaAmp.prepare(static_cast<size_t>(samplesPerBlock), static_cast<float>(sampleRate));
-    setLatencySamples(static_cast<int>(hexaAmp.getLatencySamples()));
+    hexaGuitar.prepare(static_cast<size_t>(samplesPerBlock), static_cast<float>(sampleRate));
+    hexaBass.prepare(static_cast<size_t>(samplesPerBlock), static_cast<float>(sampleRate));
+
+    // Set latency
+    auto latencyGuitar = hexaGuitar.getLatencySamples();
+    auto latencyBass = hexaBass.getLatencySamples();
+    assert(latencyGuitar == latencyBass);
+    setLatencySamples(static_cast<int>(latencyBass));
     effectPrepared = true;
 
     // Initialize DSP with current parameter values (skip smoothing for instant setup)
@@ -120,7 +162,8 @@ void HexaAmpAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock
 void HexaAmpAudioProcessor::releaseResources() {
     // Release DSP resources here
     effectPrepared = false;
-    hexaAmp.reset();
+    hexaGuitar.reset();
+    hexaBass.reset();
 }
 
 void HexaAmpAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) {
@@ -141,7 +184,13 @@ void HexaAmpAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
     if (!effectPrepared)
         return;
 
-    hexaAmp.processBlock(buffer.getReadPointer(0), buffer.getWritePointer(0), static_cast<size_t>(numSamples));
+    // Processing
+    if (bassMode)
+        hexaBass.processBlock(buffer.getReadPointer(0), buffer.getWritePointer(0), static_cast<size_t>(numSamples));
+    else
+        hexaGuitar.processBlock(buffer.getReadPointer(0), buffer.getWritePointer(0), static_cast<size_t>(numSamples));
+
+    // Copy mono output to othre channels
     for (int channel = 1; channel < numOutputChannels; ++channel)
         std::copy_n(buffer.getReadPointer(0), numSamples, buffer.getWritePointer(channel));
 }

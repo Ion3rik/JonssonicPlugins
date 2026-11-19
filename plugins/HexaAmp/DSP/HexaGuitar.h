@@ -1,5 +1,5 @@
-// Jonssonic H E X A - A M P
-// Abstract amp-simulation processor for the HexaGuitar plugin.
+// Jonssonic, 2026
+// Guitar amp processing class for the HEXA-AMP plugin
 // SPDX-License-Identifier: MIT
 
 #pragma once

@@ -41,6 +41,8 @@ class PolygonSegmentSlider : public juce::Slider {
         return secondaryActive ? *secondarySlider : *this;
     }
 
+    bool isSecondaryActive() const noexcept { return secondaryActive; }
+
     void updateSecondaryMode(bool shiftDown) {
         const bool active = secondarySlider != nullptr && shiftDown;
         if (isDraggingVertically || secondaryActive == active)
