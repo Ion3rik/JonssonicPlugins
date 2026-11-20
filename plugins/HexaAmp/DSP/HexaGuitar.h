@@ -57,10 +57,8 @@ class HexaGuitar {
 
     static constexpr float DRIVE_MIN_DB = 0.0;
     static constexpr float DRIVE_MAX_DB = 32.0;
+    static constexpr float DRIVE_COMPENSATION_EXPONENT = 0.85f;
 
-    static constexpr float POWER_AMP_SHAPE_MIN = 2.0f;
-    static constexpr float POWER_AMP_SHAPE_MAX = 20.0f;
-    static constexpr float POWER_AMP_SHAPE_DEFAULT = 6.0f;
     // Dynamics
     static constexpr float PRE_AMP_COMPRESSOR_ATTACK_MS = 5.0f;
     static constexpr float PRE_AMP_COMPRESSOR_RELEASE_MS = 120.0f;

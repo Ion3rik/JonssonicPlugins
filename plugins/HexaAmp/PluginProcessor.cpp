@@ -106,29 +106,26 @@ HexaAmpAudioProcessor::HexaAmpAudioProcessor()
     bindBass(ID::BassLevel, [](auto& dsp, float value, bool skip) { dsp.setLevel(value, skip); });
     bindBass(ID::BassColor, [](auto& dsp, float value, bool skip) { dsp.setColor(value, skip); });
     bindBass(ID::BassTilt, [](auto& dsp, float value, bool skip) { dsp.setTilt(value, skip); });
-    bindBass(ID::BassTiltFrequency, [](auto& dsp, float value, bool skip) { dsp.setTiltFrequency(value, skip); });
-    bindBass(ID::BassPreAmpCompressorAttack,
+    bindBass(ID::BassCrossoverFrequency, [](auto& dsp, float value, bool skip) { dsp.setTiltFrequency(value, skip); });
+    bindBass(ID::BassStage1CompressorAttack,
              [](auto& dsp, float value, bool skip) { dsp.setPreAmpCompressorAttack(value, skip); });
-    bindBass(ID::BassPreAmpCompressorRelease,
+    bindBass(ID::BassStage1CompressorRelease,
              [](auto& dsp, float value, bool skip) { dsp.setPreAmpCompressorRelease(value, skip); });
-    bindBass(ID::BassPowerAmpCompressorAttack,
+    bindBass(ID::BassStage2CompressorAttack,
              [](auto& dsp, float value, bool skip) { dsp.setPowerAmpCompressorAttack(value, skip); });
-    bindBass(ID::BassPowerAmpCompressorRelease,
+    bindBass(ID::BassStage2CompressorRelease,
              [](auto& dsp, float value, bool skip) { dsp.setPowerAmpCompressorRelease(value, skip); });
-    bindBass(ID::BassMidBoostFrequency,
-             [](auto& dsp, float value, bool skip) { dsp.setMidBoostFrequency(value, skip); });
-    bindBass(ID::BassPowerAmpShape,
-             [](auto& dsp, float value, bool skip) { dsp.setPowerAmpShape(value, skip); });
-    bindBass(ID::BassPreAmpCompressorThresholdMin,
+    bindBass(ID::BassBiteFrequency, [](auto& dsp, float value, bool skip) { dsp.setMidBoostFrequency(value, skip); });
+    bindBass(ID::BassStage2Shape, [](auto& dsp, float value, bool skip) { dsp.setPowerAmpShape(value, skip); });
+    bindBass(ID::BassStage1CompressorThresholdMin,
              [](auto& dsp, float value, bool skip) { dsp.setPreAmpCompressorThresholdMin(value, skip); });
-    bindBass(ID::BassPreAmpCompressorThresholdMax,
+    bindBass(ID::BassStage1CompressorThresholdMax,
              [](auto& dsp, float value, bool skip) { dsp.setPreAmpCompressorThresholdMax(value, skip); });
-    bindBass(ID::BassPowerAmpCompressorThresholdMin,
+    bindBass(ID::BassStage2CompressorThresholdMin,
              [](auto& dsp, float value, bool skip) { dsp.setPowerAmpCompressorThresholdMin(value, skip); });
-    bindBass(ID::BassPowerAmpCompressorThresholdMax,
+    bindBass(ID::BassStage2CompressorThresholdMax,
              [](auto& dsp, float value, bool skip) { dsp.setPowerAmpCompressorThresholdMax(value, skip); });
-    bindBass(ID::BassPreAmpMakeup, [](auto& dsp, float value, bool skip) { dsp.setPreAmpMakeup(value, skip); });
-    bindBass(ID::BassPowerAmpMakeup, [](auto& dsp, float value, bool skip) { dsp.setPowerAmpMakeup(value, skip); });
+    bindBass(ID::BassMakeup, [](auto& dsp, float value, bool skip) { dsp.setMakeup(value, skip); });
 }
 
 HexaAmpAudioProcessor::~HexaAmpAudioProcessor() {}

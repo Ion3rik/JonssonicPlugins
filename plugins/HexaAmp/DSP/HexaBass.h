@@ -50,24 +50,22 @@ class HexaBass {
 
     static constexpr float PRE_AMP_GAIN_LIN = 1.5;
     static constexpr float PRE_AMP_BIAS = 0.2;
-    static constexpr float PRE_AMP_SHAPE = 1.5;
+    static constexpr float PRE_AMP_SHAPE = 2.0;
 
     static constexpr float DRIVE_MIN_DB = 0.0;
-    static constexpr float DRIVE_MAX_DB = 24.0;
+    static constexpr float DRIVE_MAX_DB = 32.0;
+    static constexpr float DRIVE_COMPENSATION_EXPONENT = 0.85f;
 
-    static constexpr float POWER_AMP_SHAPE_MIN = 1.5f;
-    static constexpr float POWER_AMP_SHAPE_MAX = 5.0f;
-    static constexpr float POWER_AMP_SHAPE_DEFAULT = 1.5f;
     // Dynamics
-    static constexpr float LOW_BAND_COMPRESSOR_ATTACK_MS = 5.0f;
-    static constexpr float LOW_BAND_COMPRESSOR_RELEASE_MS = 120.0f;
-    static constexpr float SQUISH_THRESHOLD_MIN_DB = -32.0f;
-    static constexpr float SQUISH_THRESHOLD_MAX_DB = -8.0f;
+    static constexpr float STAGE1_COMPRESSOR_ATTACK_MS = 8.0f;
+    static constexpr float STAGE1_COMPRESSOR_RELEASE_MS = 120.0f;
+    static constexpr float SQUISH_THRESHOLD_MIN_DB = -30.0f;
+    static constexpr float SQUISH_THRESHOLD_MAX_DB = -12.0f;
     static constexpr float SQUISH_RATIO = 4.0f;
     static constexpr float SQUISH_KNEE_DB = 6.0f;
-    static constexpr float MAKEUP_DEFAULT_DB = 18.0f;
-    static constexpr float HIGH_BAND_COMPRESSOR_ATTACK_MS = 20.0f;
-    static constexpr float HIGH_BAND_COMPRESSOR_RELEASE_MS = 250.0f;
+    static constexpr float MAKEUP_DEFAULT_DB = 10.0f;
+    static constexpr float STAGE2_COMPRESSOR_ATTACK_MS = 25.0f;
+    static constexpr float STAGE2_COMPRESSOR_RELEASE_MS = 900.0f;
 
   public:
     /// Default constructor.
@@ -154,8 +152,7 @@ class HexaBass {
     void setMidBoostFrequency(float hertz, bool skipSmoothing = false);
     void setPowerAmpCompressorThresholdMin(float decibels, bool skipSmoothing = false);
     void setPowerAmpCompressorThresholdMax(float decibels, bool skipSmoothing = false);
-    void setPreAmpMakeup(float decibels, bool skipSmoothing = false);
-    void setPowerAmpMakeup(float decibels, bool skipSmoothing = false);
+    void setMakeup(float decibels, bool skipSmoothing = false);
     void setPowerAmpShape(float shape, bool skipSmoothing = false);
 
     /**
@@ -181,14 +178,13 @@ class HexaBass {
     // GLOBAL PARAMETERS
     float sampleRate = 0.0f;
     float squishAmount = 0.0f;
-    float previousLowBandOutput = 0.0f;
-    float previousHighBandOutput = 0.0f;
-    float lowBandCompressorThresholdMinDb = SQUISH_THRESHOLD_MIN_DB;
-    float lowBandCompressorThresholdMaxDb = SQUISH_THRESHOLD_MAX_DB;
-    float highBandCompressorThresholdMinDb = SQUISH_THRESHOLD_MIN_DB;
-    float highBandCompressorThresholdMaxDb = SQUISH_THRESHOLD_MAX_DB;
-    float preAmpMakeupDb = MAKEUP_DEFAULT_DB;
-    float powerAmpMakeupDb = MAKEUP_DEFAULT_DB;
+    float previousLowOutput = 0.0f;
+    float previousHighOutput = 0.0f;
+    float stage1CompressorThresholdMinDb = SQUISH_THRESHOLD_MIN_DB;
+    float stage1CompressorThresholdMaxDb = SQUISH_THRESHOLD_MAX_DB;
+    float stage2CompressorThresholdMinDb = SQUISH_THRESHOLD_MIN_DB;
+    float stage2CompressorThresholdMaxDb = SQUISH_THRESHOLD_MAX_DB;
+    float makeupDb = MAKEUP_DEFAULT_DB;
 
     // OVERSAMPLED BUFFER
     AudioBuffer<float> oversampledBuffer;
@@ -196,8 +192,7 @@ class HexaBass {
     // PARAMS
     DspParam<float> drive;
     DspParam<float> level;
-    DspParam<float> preAmpMakeupGain;
-    DspParam<float> powerAmpMakeupGain;
+    DspParam<float> makeupGain;
     DspParam<float> powerAmpShape;
     DspParam<float> lowBandGain;
     DspParam<float> highBandGain;
@@ -209,10 +204,10 @@ class HexaBass {
     BiquadFilter<float> colorFilter;
 
     // DYNAMICS
-    EnvelopeFollower<float, EnvelopeType::RMS> lowBandEnvelopeFollower;
-    GainComputer<float, CompressorPolicy<float>> lowBandGainComputer;
-    EnvelopeFollower<float, EnvelopeType::RMS> highBandEnvelopeFollower;
-    GainComputer<float, CompressorPolicy<float>> highBandGainComputer;
+    EnvelopeFollower<float, EnvelopeType::RMS> stage1EnvelopeFollower;
+    GainComputer<float, CompressorPolicy<float>> stage1GainComputer;
+    EnvelopeFollower<float, EnvelopeType::RMS> stage2EnvelopeFollower;
+    GainComputer<float, CompressorPolicy<float>> stage2GainComputer;
 
     // NON-LINEAR PROCESSING
     Oversampler<float, OVERSAMPLING_FACTOR> oversampler;

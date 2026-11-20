@@ -82,7 +82,6 @@ void HexaGuitar::prepare(size_t newMaxBlockSize, float newSampleRate) {
     preAmpMakeupGain.prepare(1, OVERSAMPLING_FACTOR * sampleRate);
     powerAmpMakeupGain.prepare(1, OVERSAMPLING_FACTOR * sampleRate);
     powerAmpShape.prepare(1, OVERSAMPLING_FACTOR * sampleRate);
-    powerAmpShape.setBounds(POWER_AMP_SHAPE_MIN, POWER_AMP_SHAPE_MAX);
     drive.setSmoothingTime(Time<float>::Milliseconds(PARAM_SMOOTH_TIME_MS));
     level.setSmoothingTime(Time<float>::Milliseconds(PARAM_SMOOTH_TIME_MS));
     preAmpMakeupGain.setSmoothingTime(Time<float>::Milliseconds(PARAM_SMOOTH_TIME_MS));
@@ -95,7 +94,6 @@ void HexaGuitar::prepare(size_t newMaxBlockSize, float newSampleRate) {
     setSquish(0.0, true); // No compression
     setLevel(50.0, true); // 50% level
     setColor(50.0, true); // 50% color
-    setPowerAmpShape(POWER_AMP_SHAPE_DEFAULT, true);
     setMidBoostFrequency(MID_BOOST_FREQUENCY_HZ, true);
     setTilt(50.0, true); // 50% body
 }
@@ -153,6 +151,8 @@ void HexaGuitar::processBlock(const float* input, float* output, size_t numSampl
         float powerAmpIn = compressed;
         float shape = powerAmpShape.getNextValue(0);
         float powerAmpOutput = waveshaper.processSample(powerAmpIn, shape);
+        const float driveCompensation = std::pow(driveGain, -DRIVE_COMPENSATION_EXPONENT);
+        powerAmpOutput *= driveCompensation;
         previousPowerAmpOutput = powerAmpOutput;
         oversampledBuffer[0][n] = powerAmpOutput;
 
@@ -262,7 +262,7 @@ void HexaGuitar::setPowerAmpMakeup(float decibels, bool skipSmoothing) {
 }
 
 void HexaGuitar::setPowerAmpShape(float shape, bool skipSmoothing) {
-    powerAmpShape.setTarget(std::clamp(shape, POWER_AMP_SHAPE_MIN, POWER_AMP_SHAPE_MAX), skipSmoothing);
+    powerAmpShape.setTarget(shape, skipSmoothing);
 }
 
 void HexaGuitar::setColor(float colorPercent, bool /*skipSmoothing*/) {
