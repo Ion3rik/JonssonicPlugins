@@ -6,12 +6,10 @@
 #include <jonssonic/core/common/audio_buffer.h>
 #include <jonssonic/core/common/dsp_param.h>
 #include <jonssonic/core/common/quantities.h>
-#include <jonssonic/core/dynamics/envelope_follower.h>
-#include <jonssonic/core/dynamics/gain_computer.h>
 #include <jonssonic/core/filters/biquad_filter.h>
 #include <jonssonic/core/nonlinear/wave_shaper.h>
 #include <jonssonic/core/oversampling/oversampler.h>
-#include <jonssonic/utils/buffer_utils.h>
+#include <jonssonic/models/dynamics/program_dependent_compressor.h>
 #include <jonssonic/utils/math_utils.h>
 namespace jnsc::hexa_guitar {
 /**
@@ -52,23 +50,23 @@ class HexaGuitar {
     static constexpr float MID_BOOST_MAX_DB = 16.0;
 
     static constexpr float PRE_AMP_GAIN_LIN = 1.5;
-    static constexpr float PRE_AMP_BIAS = 0.2;
     static constexpr float PRE_AMP_SHAPE = 2.0;
 
     static constexpr float DRIVE_MIN_DB = 0.0;
     static constexpr float DRIVE_MAX_DB = 32.0;
-    static constexpr float DRIVE_COMPENSATION_EXPONENT = 0.85f;
+    static constexpr float DRIVE_COMPENSATION_MODIFIER = 0.4f;
 
     // Dynamics
-    static constexpr float PRE_AMP_COMPRESSOR_ATTACK_MS = 5.0f;
-    static constexpr float PRE_AMP_COMPRESSOR_RELEASE_MS = 120.0f;
-    static constexpr float SQUISH_THRESHOLD_MIN_DB = -32.0f;
-    static constexpr float SQUISH_THRESHOLD_MAX_DB = -8.0f;
-    static constexpr float SQUISH_RATIO = 4.0f;
-    static constexpr float SQUISH_KNEE_DB = 6.0f;
-    static constexpr float MAKEUP_DEFAULT_DB = 18.0f;
-    static constexpr float POWER_AMP_COMPRESSOR_ATTACK_MS = 20.0f;
-    static constexpr float POWER_AMP_COMPRESSOR_RELEASE_MS = 250.0f;
+    static constexpr float SQUISH_RATIO = 3.0f;
+    static constexpr float SQUISH_KNEE_DB = 8.0f;
+    static constexpr float COMPRESSOR_THRESHOLD_MIN_DB = -40.0f;
+    static constexpr float COMPRESSOR_THRESHOLD_MAX_DB = -12.0f;
+    static constexpr float COMPRESSOR_ATTACK_MIN_MS = 8.0f;
+    static constexpr float COMPRESSOR_ATTACK_MAX_MS = 25.0f;
+    static constexpr float COMPRESSOR_RELEASE_MIN_MS = 120.0f;
+    static constexpr float COMPRESSOR_RELEASE_MAX_MS = 1000.0f;
+    static constexpr float COMPRESSOR_MODULATION_MIN_DB = 0.0f;
+    static constexpr float COMPRESSOR_MODULATION_MAX_DB = 24.0f;
 
   public:
     /// Default constructor.
@@ -132,8 +130,6 @@ class HexaGuitar {
      * @param skipSmoothing If true, skip smoothing and set immediately.
      */
     void setSquish(float squishPercent, bool skipSmoothing = false);
-    void setPreAmpCompressorThresholdMin(float decibels, bool skipSmoothing = false);
-    void setPreAmpCompressorThresholdMax(float decibels, bool skipSmoothing = false);
 
     /**
      * @brief Set output level in percent using a squared linear-gain mapping.
@@ -148,16 +144,11 @@ class HexaGuitar {
      * @param skipSmoothing If true, skip smoothing and set immediately.
      */
     void setColor(float colorPercent, bool skipSmoothing = false);
-    void setPreAmpCompressorAttack(float milliseconds, bool skipSmoothing = false);
-    void setPreAmpCompressorRelease(float milliseconds, bool skipSmoothing = false);
-    void setPowerAmpCompressorAttack(float milliseconds, bool skipSmoothing = false);
-    void setPowerAmpCompressorRelease(float milliseconds, bool skipSmoothing = false);
     void setMidBoostFrequency(float hertz, bool skipSmoothing = false);
-    void setPowerAmpCompressorThresholdMin(float decibels, bool skipSmoothing = false);
-    void setPowerAmpCompressorThresholdMax(float decibels, bool skipSmoothing = false);
-    void setPreAmpMakeup(float decibels, bool skipSmoothing = false);
-    void setPowerAmpMakeup(float decibels, bool skipSmoothing = false);
+    void setMakeup(float decibels, bool skipSmoothing = false);
     void setPowerAmpShape(float shape, bool skipSmoothing = false);
+    void setPreAmpBias(float bias, bool skipSmoothing = false);
+    void setPowerAmpBias(float bias, bool skipSmoothing = false);
 
     /**
      * @brief Set tilt amount in percent. (0 = darkest, 100 = brightest)
@@ -182,14 +173,7 @@ class HexaGuitar {
     // GLOBAL PARAMETERS
     float sampleRate = 0.0f;
     float squishAmount = 0.0f;
-    float previousPreAmpOutput = 0.0f;
-    float previousPowerAmpOutput = 0.0f;
-    float preAmpCompressorThresholdMinDb = SQUISH_THRESHOLD_MIN_DB;
-    float preAmpCompressorThresholdMaxDb = SQUISH_THRESHOLD_MAX_DB;
-    float powerAmpCompressorThresholdMinDb = SQUISH_THRESHOLD_MIN_DB;
-    float powerAmpCompressorThresholdMaxDb = SQUISH_THRESHOLD_MAX_DB;
-    float preAmpMakeupDb = MAKEUP_DEFAULT_DB;
-    float powerAmpMakeupDb = MAKEUP_DEFAULT_DB;
+    float makeupDb = 14.0f;
 
     // OVERSAMPLED BUFFER
     AudioBuffer<float> oversampledBuffer;
@@ -197,9 +181,11 @@ class HexaGuitar {
     // PARAMS
     DspParam<float> drive;
     DspParam<float> level;
-    DspParam<float> preAmpMakeupGain;
-    DspParam<float> powerAmpMakeupGain;
+    DspParam<float> makeupGain;
     DspParam<float> powerAmpShape;
+    DspParam<float> preAmpBias;
+    DspParam<float> powerAmpBias;
+    DspParam<float> driveCompensation;
 
     // FILTERS
     BiquadFilter<float> preFilter;
@@ -207,10 +193,7 @@ class HexaGuitar {
     BiquadFilter<float> cabinetFilter;
 
     // DYNAMICS
-    EnvelopeFollower<float, EnvelopeType::RMS> preAmpCompressorEnvelopeFollower;
-    GainComputer<float, CompressorPolicy<float>> preAmpCompressorGainComputer;
-    EnvelopeFollower<float, EnvelopeType::RMS> powerAmpCompressorEnvelopeFollower;
-    GainComputer<float, CompressorPolicy<float>> powerAmpCompressorGainComputer;
+    models::ProgramDependentCompressor<float> preAmpCompressor;
 
     // NON-LINEAR PROCESSING
     Oversampler<float, OVERSAMPLING_FACTOR> oversampler;

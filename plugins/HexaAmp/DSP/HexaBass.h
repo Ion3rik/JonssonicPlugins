@@ -6,13 +6,11 @@
 #include <jonssonic/core/common/audio_buffer.h>
 #include <jonssonic/core/common/dsp_param.h>
 #include <jonssonic/core/common/quantities.h>
-#include <jonssonic/core/dynamics/envelope_follower.h>
-#include <jonssonic/core/dynamics/gain_computer.h>
 #include <jonssonic/core/filters/biquad_filter.h>
 #include <jonssonic/core/nonlinear/wave_shaper.h>
 #include <jonssonic/core/oversampling/oversampler.h>
+#include <jonssonic/models/dynamics/program_dependent_compressor.h>
 #include <jonssonic/models/filters/linkwitz_riley_crossover.h>
-#include <jonssonic/utils/buffer_utils.h>
 #include <jonssonic/utils/math_utils.h>
 namespace jnsc::hexa_bass {
 /**
@@ -35,8 +33,7 @@ class HexaBass {
     // PRE FILTER
     static constexpr float PRE_HIGH_PASS_CUTOFF_HZ = 20.0;
 
-    static constexpr float PRE_TILT_MIN_DB = -9.0;
-    static constexpr float PRE_TILT_MAX_DB = 9.0;
+    static constexpr float BAND_TILT_MAX_DB = 60.0f;
 
     // INTERSTAGE FILTER
 
@@ -45,27 +42,27 @@ class HexaBass {
 
     static constexpr float MID_BOOST_FREQUENCY_HZ = 1100.0;
     static constexpr float MID_BOOST_Q = 0.7;
-    static constexpr float MID_BOOST_MIN_DB = -16.0;
-    static constexpr float MID_BOOST_MAX_DB = 16.0;
+    static constexpr float MID_BOOST_MIN_DB = -12.0;
+    static constexpr float MID_BOOST_MAX_DB = 12.0;
 
     static constexpr float PRE_AMP_GAIN_LIN = 1.5;
-    static constexpr float PRE_AMP_BIAS = 0.2;
     static constexpr float PRE_AMP_SHAPE = 2.0;
 
     static constexpr float DRIVE_MIN_DB = 0.0;
     static constexpr float DRIVE_MAX_DB = 32.0;
-    static constexpr float DRIVE_COMPENSATION_EXPONENT = 0.85f;
+    static constexpr float DRIVE_COMPENSATION_MODIFIER = 0.4f;
 
     // Dynamics
-    static constexpr float STAGE1_COMPRESSOR_ATTACK_MS = 8.0f;
-    static constexpr float STAGE1_COMPRESSOR_RELEASE_MS = 120.0f;
-    static constexpr float SQUISH_THRESHOLD_MIN_DB = -30.0f;
-    static constexpr float SQUISH_THRESHOLD_MAX_DB = -12.0f;
-    static constexpr float SQUISH_RATIO = 4.0f;
-    static constexpr float SQUISH_KNEE_DB = 6.0f;
-    static constexpr float MAKEUP_DEFAULT_DB = 10.0f;
-    static constexpr float STAGE2_COMPRESSOR_ATTACK_MS = 25.0f;
-    static constexpr float STAGE2_COMPRESSOR_RELEASE_MS = 900.0f;
+    static constexpr float SQUISH_RATIO = 3.0f;
+    static constexpr float SQUISH_KNEE_DB = 8.0f;
+    static constexpr float COMPRESSOR_THRESHOLD_MIN_DB = -40.0f;
+    static constexpr float COMPRESSOR_THRESHOLD_MAX_DB = -12.0f;
+    static constexpr float COMPRESSOR_ATTACK_MIN_MS = 8.0f;
+    static constexpr float COMPRESSOR_ATTACK_MAX_MS = 25.0f;
+    static constexpr float COMPRESSOR_RELEASE_MIN_MS = 60.0f;
+    static constexpr float COMPRESSOR_RELEASE_MAX_MS = 5000.0f;
+    static constexpr float COMPRESSOR_MODULATION_MIN_DB = 0.0f;
+    static constexpr float COMPRESSOR_MODULATION_MAX_DB = 24.0f;
 
   public:
     /// Default constructor.
@@ -129,8 +126,6 @@ class HexaBass {
      * @param skipSmoothing If true, skip smoothing and set immediately.
      */
     void setSquish(float squishPercent, bool skipSmoothing = false);
-    void setPreAmpCompressorThresholdMin(float decibels, bool skipSmoothing = false);
-    void setPreAmpCompressorThresholdMax(float decibels, bool skipSmoothing = false);
 
     /**
      * @brief Set output level in percent using a squared linear-gain mapping.
@@ -145,15 +140,11 @@ class HexaBass {
      * @param skipSmoothing If true, skip smoothing and set immediately.
      */
     void setColor(float colorPercent, bool skipSmoothing = false);
-    void setPreAmpCompressorAttack(float milliseconds, bool skipSmoothing = false);
-    void setPreAmpCompressorRelease(float milliseconds, bool skipSmoothing = false);
-    void setPowerAmpCompressorAttack(float milliseconds, bool skipSmoothing = false);
-    void setPowerAmpCompressorRelease(float milliseconds, bool skipSmoothing = false);
     void setMidBoostFrequency(float hertz, bool skipSmoothing = false);
-    void setPowerAmpCompressorThresholdMin(float decibels, bool skipSmoothing = false);
-    void setPowerAmpCompressorThresholdMax(float decibels, bool skipSmoothing = false);
     void setMakeup(float decibels, bool skipSmoothing = false);
     void setPowerAmpShape(float shape, bool skipSmoothing = false);
+    void setPreAmpBias(float bias, bool skipSmoothing = false);
+    void setPowerAmpBias(float bias, bool skipSmoothing = false);
 
     /**
      * @brief Set tilt amount in percent. (0 = darkest, 100 = brightest)
@@ -178,13 +169,7 @@ class HexaBass {
     // GLOBAL PARAMETERS
     float sampleRate = 0.0f;
     float squishAmount = 0.0f;
-    float previousLowOutput = 0.0f;
-    float previousHighOutput = 0.0f;
-    float stage1CompressorThresholdMinDb = SQUISH_THRESHOLD_MIN_DB;
-    float stage1CompressorThresholdMaxDb = SQUISH_THRESHOLD_MAX_DB;
-    float stage2CompressorThresholdMinDb = SQUISH_THRESHOLD_MIN_DB;
-    float stage2CompressorThresholdMaxDb = SQUISH_THRESHOLD_MAX_DB;
-    float makeupDb = MAKEUP_DEFAULT_DB;
+    float makeupDb = 10.0f;
 
     // OVERSAMPLED BUFFER
     AudioBuffer<float> oversampledBuffer;
@@ -194,6 +179,10 @@ class HexaBass {
     DspParam<float> level;
     DspParam<float> makeupGain;
     DspParam<float> powerAmpShape;
+    DspParam<float> colorDriveCompensation;
+    DspParam<float> levelDriveCompensation;
+    DspParam<float> preAmpBias;
+    DspParam<float> powerAmpBias;
     DspParam<float> lowBandGain;
     DspParam<float> highBandGain;
 
@@ -204,10 +193,7 @@ class HexaBass {
     BiquadFilter<float> colorFilter;
 
     // DYNAMICS
-    EnvelopeFollower<float, EnvelopeType::RMS> stage1EnvelopeFollower;
-    GainComputer<float, CompressorPolicy<float>> stage1GainComputer;
-    EnvelopeFollower<float, EnvelopeType::RMS> stage2EnvelopeFollower;
-    GainComputer<float, CompressorPolicy<float>> stage2GainComputer;
+    models::ProgramDependentCompressor<float> preAmpCompressor;
 
     // NON-LINEAR PROCESSING
     Oversampler<float, OVERSAMPLING_FACTOR> oversampler;
