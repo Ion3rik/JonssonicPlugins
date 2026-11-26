@@ -3,9 +3,11 @@
 // SPDX-License-Identifier: MIT
 
 #pragma once
+#include <array>
 #include <jonssonic/core/common/audio_buffer.h>
 #include <jonssonic/core/common/dsp_param.h>
 #include <jonssonic/core/common/quantities.h>
+#include <jonssonic/core/delays/delay_line.h>
 #include <jonssonic/core/filters/biquad_filter.h>
 #include <jonssonic/core/nonlinear/wave_shaper.h>
 #include <jonssonic/core/oversampling/oversampler.h>
@@ -30,20 +32,22 @@ class HexaBass {
     static constexpr size_t OVERSAMPLING_FACTOR = 8;
     static constexpr float PARAM_SMOOTH_TIME_MS = 50.0;
 
-    // PRE FILTER
-    static constexpr float PRE_HIGH_PASS_CUTOFF_HZ = 20.0;
-
-    static constexpr float BAND_TILT_MAX_DB = 60.0f;
-
     // INTERSTAGE FILTER
 
     static constexpr float INTERSTAGE_LOWPASS_CUTOFF_HZ = 10000.0f;
     static constexpr float INTERSTAGE_LOWPASS_Q = 0.7071068f;
+    static constexpr float INTERSTAGE_HIGHPASS_CUTOFF_HZ = 20.0f;
 
     static constexpr float MID_BOOST_FREQUENCY_HZ = 1100.0;
     static constexpr float MID_BOOST_Q = 0.7;
-    static constexpr float MID_BOOST_MIN_DB = -12.0;
-    static constexpr float MID_BOOST_MAX_DB = 12.0;
+    static constexpr float MID_BOOST_MIN_DB = 0.0;
+    static constexpr float MID_BOOST_MAX_DB = 16.0;
+
+    static constexpr float LOW_BAND_COMPRESSOR_THRESHOLD_DB = -18.0f;
+    static constexpr float LOW_BAND_COMPRESSOR_RATIO = 2.0f;
+    static constexpr float LOW_BAND_COMPRESSOR_KNEE_DB = 8.0f;
+    static constexpr float LOW_BAND_COMPRESSOR_ATTACK_MS = 25.0f;
+    static constexpr float LOW_BAND_COMPRESSOR_RELEASE_MS = 250.0f;
 
     static constexpr float PRE_AMP_GAIN_LIN = 1.5;
     static constexpr float PRE_AMP_SHAPE = 2.0;
@@ -51,6 +55,7 @@ class HexaBass {
     static constexpr float DRIVE_MIN_DB = 0.0;
     static constexpr float DRIVE_MAX_DB = 32.0;
     static constexpr float DRIVE_COMPENSATION_MODIFIER = 0.4f;
+    static constexpr float FOCUS_COMPENSATION_MODIFIER = 0.7f;
 
     // Dynamics
     static constexpr float SQUISH_RATIO = 3.0f;
@@ -58,11 +63,11 @@ class HexaBass {
     static constexpr float COMPRESSOR_THRESHOLD_MIN_DB = -40.0f;
     static constexpr float COMPRESSOR_THRESHOLD_MAX_DB = -12.0f;
     static constexpr float COMPRESSOR_ATTACK_MIN_MS = 8.0f;
-    static constexpr float COMPRESSOR_ATTACK_MAX_MS = 25.0f;
-    static constexpr float COMPRESSOR_RELEASE_MIN_MS = 60.0f;
+    static constexpr float COMPRESSOR_ATTACK_MAX_MS = 10.0f;
+    static constexpr float COMPRESSOR_RELEASE_MIN_MS = 120.0f;
     static constexpr float COMPRESSOR_RELEASE_MAX_MS = 5000.0f;
     static constexpr float COMPRESSOR_MODULATION_MIN_DB = 0.0f;
-    static constexpr float COMPRESSOR_MODULATION_MAX_DB = 24.0f;
+    static constexpr float COMPRESSOR_MODULATION_MAX_DB = 12.0f;
 
   public:
     /// Default constructor.
@@ -140,8 +145,11 @@ class HexaBass {
      * @param skipSmoothing If true, skip smoothing and set immediately.
      */
     void setColor(float colorPercent, bool skipSmoothing = false);
+    void setResonance(float resonancePercent, bool skipSmoothing = false);
     void setMidBoostFrequency(float hertz, bool skipSmoothing = false);
     void setMakeup(float decibels, bool skipSmoothing = false);
+    void setLowBandMakeup(float decibels, bool skipSmoothing = false);
+    void setLowBandThreshold(float decibels, bool skipSmoothing = false);
     void setPowerAmpShape(float shape, bool skipSmoothing = false);
     void setPreAmpBias(float bias, bool skipSmoothing = false);
     void setPowerAmpBias(float bias, bool skipSmoothing = false);
@@ -170,8 +178,11 @@ class HexaBass {
     float sampleRate = 0.0f;
     float squishAmount = 0.0f;
     float makeupDb = 10.0f;
+    float colorAmount = 50.0f;
+    float resonanceAmount = 1.0f;
 
     // OVERSAMPLED BUFFER
+    AudioBuffer<float> lowBandBuffer;
     AudioBuffer<float> oversampledBuffer;
 
     // PARAMS
@@ -179,21 +190,22 @@ class HexaBass {
     DspParam<float> level;
     DspParam<float> makeupGain;
     DspParam<float> powerAmpShape;
-    DspParam<float> colorDriveCompensation;
     DspParam<float> levelDriveCompensation;
     DspParam<float> preAmpBias;
     DspParam<float> powerAmpBias;
     DspParam<float> lowBandGain;
+    DspParam<float> lowBandMakeupGain;
     DspParam<float> highBandGain;
 
     // FILTERS
     models::LinkwitzRileyCrossover<float> xover;
-    BiquadFilter<float> preFilter;
     BiquadFilter<float> interstageFilter;
-    BiquadFilter<float> colorFilter;
+    BiquadFilter<float> cabinetFilter;
 
     // DYNAMICS
     models::ProgramDependentCompressor<float> preAmpCompressor;
+    models::ProgramDependentCompressor<float> lowBandCompressor;
+    DelayLine<float> lowBandDelay;
 
     // NON-LINEAR PROCESSING
     Oversampler<float, OVERSAMPLING_FACTOR> oversampler;

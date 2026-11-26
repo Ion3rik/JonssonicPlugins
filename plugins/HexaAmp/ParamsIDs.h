@@ -6,6 +6,7 @@ enum class HexaAmpParamID {
     GuitarSquish,
     GuitarLevel,
     GuitarColor,
+    GuitarResonance,
     GuitarTilt,
     GuitarBiteFrequency,
     GuitarPowerAmpShape,
@@ -19,6 +20,7 @@ enum class HexaAmpParamID {
     BassSquish,
     BassLevel,
     BassColor,
+    BassResonance,
     BassTilt,
     BassBiteFrequency,
     BassCrossoverFrequency,
@@ -26,4 +28,6 @@ enum class HexaAmpParamID {
     BassStage2Bias,
     BassPowerAmpShape,
     BassMakeup,
+    BassLowBandMakeup,
+    BassLowBandThreshold,
 };

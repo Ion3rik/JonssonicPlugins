@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 #pragma once
+#include <array>
 #include <jonssonic/core/common/audio_buffer.h>
 #include <jonssonic/core/common/dsp_param.h>
 #include <jonssonic/core/common/quantities.h>
@@ -33,20 +34,19 @@ class HexaGuitar {
     static constexpr float PRE_HIGH_PASS_CUTOFF_HZ = 50.0;
 
     static constexpr float PRE_TILT_FREQUENCY_HZ = 800.0;
-    static constexpr float PRE_TILT_MIN_DB = -9.0;
-    static constexpr float PRE_TILT_MAX_DB = 9.0;
+    static constexpr float PRE_TILT_MIN_DB = -16.0;
+    static constexpr float PRE_TILT_MAX_DB = 16.0;
     static constexpr float PRE_TILT_Q = 0.3;
 
     // INTERSTAGE FILTER
 
     static constexpr float INTERSTAGE_HIGHPASS_CUTOFF_HZ = 50.0f;
     static constexpr float INTERSTAGE_HIGHPASS_Q = 0.7071068f;
-    static constexpr float INTERSTAGE_LOWPASS_CUTOFF_HZ = 15000.0f;
+    static constexpr float INTERSTAGE_LOWPASS_CUTOFF_HZ = 10000.0f;
     static constexpr float INTERSTAGE_LOWPASS_Q = 0.7071068f;
 
-    static constexpr float MID_BOOST_FREQUENCY_HZ = 900.0;
     static constexpr float MID_BOOST_Q = 0.7;
-    static constexpr float MID_BOOST_MIN_DB = -16.0;
+    static constexpr float MID_BOOST_MIN_DB = 0.0;
     static constexpr float MID_BOOST_MAX_DB = 16.0;
 
     static constexpr float PRE_AMP_GAIN_LIN = 1.5;
@@ -55,6 +55,7 @@ class HexaGuitar {
     static constexpr float DRIVE_MIN_DB = 0.0;
     static constexpr float DRIVE_MAX_DB = 32.0;
     static constexpr float DRIVE_COMPENSATION_MODIFIER = 0.4f;
+    static constexpr float FOCUS_COMPENSATION_MODIFIER = 0.7f;
 
     // Dynamics
     static constexpr float SQUISH_RATIO = 3.0f;
@@ -62,11 +63,11 @@ class HexaGuitar {
     static constexpr float COMPRESSOR_THRESHOLD_MIN_DB = -40.0f;
     static constexpr float COMPRESSOR_THRESHOLD_MAX_DB = -12.0f;
     static constexpr float COMPRESSOR_ATTACK_MIN_MS = 8.0f;
-    static constexpr float COMPRESSOR_ATTACK_MAX_MS = 25.0f;
+    static constexpr float COMPRESSOR_ATTACK_MAX_MS = 15.0f;
     static constexpr float COMPRESSOR_RELEASE_MIN_MS = 120.0f;
     static constexpr float COMPRESSOR_RELEASE_MAX_MS = 1000.0f;
     static constexpr float COMPRESSOR_MODULATION_MIN_DB = 0.0f;
-    static constexpr float COMPRESSOR_MODULATION_MAX_DB = 24.0f;
+    static constexpr float COMPRESSOR_MODULATION_MAX_DB = 12.0f;
 
   public:
     /// Default constructor.
@@ -144,6 +145,7 @@ class HexaGuitar {
      * @param skipSmoothing If true, skip smoothing and set immediately.
      */
     void setColor(float colorPercent, bool skipSmoothing = false);
+    void setResonance(float resonancePercent, bool skipSmoothing = false);
     void setMidBoostFrequency(float hertz, bool skipSmoothing = false);
     void setMakeup(float decibels, bool skipSmoothing = false);
     void setPowerAmpShape(float shape, bool skipSmoothing = false);
@@ -174,6 +176,8 @@ class HexaGuitar {
     float sampleRate = 0.0f;
     float squishAmount = 0.0f;
     float makeupDb = 14.0f;
+    float colorAmount = 50.0f;
+    float resonanceAmount = 1.0f;
 
     // OVERSAMPLED BUFFER
     AudioBuffer<float> oversampledBuffer;

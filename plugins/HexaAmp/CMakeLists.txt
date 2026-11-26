@@ -18,8 +18,10 @@ add_plugin(HexaAmp
         ParamsBass.h
         DSP/HexaGuitar.h
         DSP/HexaGuitar.cpp
+        DSP/guitar_cabinet_data.h
         DSP/HexaBass.h
         DSP/HexaBass.cpp
+        DSP/bass_cabinet_data.h
 
     INCLUDE_DIRS
         ${CMAKE_CURRENT_SOURCE_DIR}/../common_includes  # if any shared headers exist, otherwise omit

@@ -36,6 +36,10 @@ HexaAmpAudioProcessor::HexaAmpAudioProcessor()
         if (effectPrepared)
             hexaGuitar.setColor(value, skipSmoothing);
     });
+    parameterManager.on(ID::GuitarResonance, [this](float value, bool skipSmoothing) {
+        if (effectPrepared)
+            hexaGuitar.setResonance(value, skipSmoothing);
+    });
 
     parameterManager.on(ID::GuitarTilt, [this](float value, bool skipSmoothing) {
         if (effectPrepared)
@@ -77,6 +81,7 @@ HexaAmpAudioProcessor::HexaAmpAudioProcessor()
     bindBass(ID::BassSquish, [](auto& dsp, float value, bool skip) { dsp.setSquish(value, skip); });
     bindBass(ID::BassLevel, [](auto& dsp, float value, bool skip) { dsp.setLevel(value, skip); });
     bindBass(ID::BassColor, [](auto& dsp, float value, bool skip) { dsp.setColor(value, skip); });
+    bindBass(ID::BassResonance, [](auto& dsp, float value, bool skip) { dsp.setResonance(value, skip); });
     bindBass(ID::BassTilt, [](auto& dsp, float value, bool skip) { dsp.setTilt(value, skip); });
     bindBass(ID::BassCrossoverFrequency, [](auto& dsp, float value, bool skip) { dsp.setTiltFrequency(value, skip); });
     bindBass(ID::BassBiteFrequency, [](auto& dsp, float value, bool skip) { dsp.setMidBoostFrequency(value, skip); });
@@ -84,6 +89,9 @@ HexaAmpAudioProcessor::HexaAmpAudioProcessor()
     bindBass(ID::BassStage2Bias, [](auto& dsp, float value, bool skip) { dsp.setPowerAmpBias(value, skip); });
     bindBass(ID::BassPowerAmpShape, [](auto& dsp, float value, bool skip) { dsp.setPowerAmpShape(value, skip); });
     bindBass(ID::BassMakeup, [](auto& dsp, float value, bool skip) { dsp.setMakeup(value, skip); });
+    bindBass(ID::BassLowBandMakeup, [](auto& dsp, float value, bool skip) { dsp.setLowBandMakeup(value, skip); });
+    bindBass(
+        ID::BassLowBandThreshold, [](auto& dsp, float value, bool skip) { dsp.setLowBandThreshold(value, skip); });
 }
 
 HexaAmpAudioProcessor::~HexaAmpAudioProcessor() {}

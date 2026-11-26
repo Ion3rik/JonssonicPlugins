@@ -35,7 +35,7 @@ inline constexpr float highpassFrequencyHz[2] = {80.0f, 30.0f};
 inline constexpr float highpassQ = 0.7071067812f;
 
 inline constexpr float lowMidFrequencyHz[2] = {150.0f, 300.0f};
-inline constexpr float lowMidGainDb[2] = {12.0f, -12.0f};
+inline constexpr float lowMidGainDb[2] = {3.0f, -3.0f};
 inline constexpr float lowMidQ = 0.7f;
 
 inline constexpr float lowpassFrequencyHz[2] = {4000.0f, 8000.0f};

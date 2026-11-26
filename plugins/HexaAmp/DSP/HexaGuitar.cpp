@@ -1,5 +1,7 @@
 #include "HexaGuitar.h"
-#include "color_data.h"
+#include "guitar_cabinet_data.h"
+
+#include <algorithm>
 
 namespace jnsc::hexa_guitar {
 void HexaGuitar::prepare(size_t newMaxBlockSize, float newSampleRate) {
@@ -34,22 +36,30 @@ void HexaGuitar::prepare(size_t newMaxBlockSize, float newSampleRate) {
     interstageFilter.section(1).setQ(INTERSTAGE_LOWPASS_Q);
     interstageFilter.section(2).setResponse(Response::Peak);
     interstageFilter.section(2).setQ(MID_BOOST_Q);
-    interstageFilter.section(2).setFrequency(Frequency<float>::Hertz(MID_BOOST_FREQUENCY_HZ));
 
-    cabinetFilter.prepare(1, sampleRate, 13);
-    for (size_t i = 0; i < 8; ++i)
+    constexpr size_t highpassSection = color_data::numPeaks;
+    constexpr size_t firstShelfSection = highpassSection + 1;
+    constexpr size_t firstLowpassSection = firstShelfSection + 2;
+    constexpr size_t biteComplementSection = firstLowpassSection + 2;
+    cabinetFilter.prepare(1, sampleRate, biteComplementSection + 1);
+    for (size_t i = 0; i < color_data::numPeaks; ++i) {
         cabinetFilter.section(i).setResponse(Response::Peak);
-    cabinetFilter.section(8).setResponse(Response::Highpass);
-    cabinetFilter.section(8).setQ(color_data::highpassQ);
-    for (size_t i = 9; i < 11; ++i) {
+        cabinetFilter.section(i).setQ(color_data::peaks[i][4]);
+        cabinetFilter.section(i).setFrequency(Frequency<float>::Hertz(color_data::peaks[i][2]));
+    }
+    cabinetFilter.section(highpassSection).setResponse(Response::Highpass);
+    cabinetFilter.section(highpassSection).setQ(color_data::highpassQ);
+    for (size_t i = firstShelfSection; i < firstShelfSection + 2; ++i) {
         cabinetFilter.section(i).setResponse(Response::Highshelf);
         cabinetFilter.section(i).setQ(color_data::shelfQ);
     }
-    cabinetFilter.section(11).setResponse(Response::Lowpass);
-    cabinetFilter.section(11).setQ(color_data::lowpassQ[0]);
-    cabinetFilter.section(12).setResponse(Response::Lowpass);
-    cabinetFilter.section(12).setQ(color_data::lowpassQ[1]);
-
+    cabinetFilter.section(firstLowpassSection).setResponse(Response::Lowpass);
+    cabinetFilter.section(firstLowpassSection).setQ(color_data::lowpassQ[0]);
+    cabinetFilter.section(firstLowpassSection + 1).setResponse(Response::Lowpass);
+    cabinetFilter.section(firstLowpassSection + 1).setQ(color_data::lowpassQ[1]);
+    cabinetFilter.section(biteComplementSection).setResponse(Response::Peak);
+    cabinetFilter.section(biteComplementSection).setQ(MID_BOOST_Q);
+    cabinetFilter.section(biteComplementSection).setGain(Gain<float>::Decibels(0.0f));
     preAmpCompressor.prepare(1, OVERSAMPLING_FACTOR * sampleRate);
     preAmpCompressor.setRatio(SQUISH_RATIO, true);
     preAmpCompressor.setKnee(SQUISH_KNEE_DB, true);
@@ -76,6 +86,7 @@ void HexaGuitar::prepare(size_t newMaxBlockSize, float newSampleRate) {
     powerAmpBias.setTarget(0.0f, true);
     updateDynamicsThresholds(true);
     setMakeup(makeupDb, true);
+    setResonance(100.0f, true);
 }
 
 void HexaGuitar::reset() {
@@ -149,6 +160,8 @@ void HexaGuitar::setBite(float bitePercent, bool skipSmoothing) {
     // Implementation for setting bite
     float biteDb = MID_BOOST_MIN_DB + (MID_BOOST_MAX_DB - MID_BOOST_MIN_DB) * (bitePercent * 0.01);
     interstageFilter.section(2).setGain(Gain<float>::Decibels(biteDb));
+    cabinetFilter.section(color_data::numPeaks + 5)
+        .setGain(Gain<float>::Decibels(-biteDb * FOCUS_COMPENSATION_MODIFIER));
 }
 
 void HexaGuitar::setSquish(float squishPercent, bool skipSmoothing) {
@@ -172,6 +185,7 @@ void HexaGuitar::setLevel(float gainPercent, bool skipSmoothing) {
 
 void HexaGuitar::setMidBoostFrequency(float hertz, bool /*skipSmoothing*/) {
     interstageFilter.section(2).setFrequency(Frequency<float>::Hertz(hertz));
+    cabinetFilter.section(color_data::numPeaks + 5).setFrequency(Frequency<float>::Hertz(hertz));
 }
 
 void HexaGuitar::setMakeup(float decibels, bool skipSmoothing) {
@@ -191,27 +205,38 @@ void HexaGuitar::setPowerAmpBias(float bias, bool skipSmoothing) {
     powerAmpBias.setTarget(bias, skipSmoothing);
 }
 
-void HexaGuitar::setColor(float colorPercent, bool /*skipSmoothing*/) {
+void HexaGuitar::setColor(float colorPercent, bool skipSmoothing) {
+    colorPercent = std::clamp(colorPercent, 0.0f, 100.0f);
+    colorAmount = colorPercent;
     const float t = colorPercent * 0.01f;
     const auto gain = [t](float a, float b) { return a + t * (b - a); };
     const auto geometric = [t](float a, float b) { return std::exp(std::log(a) + t * (std::log(b) - std::log(a))); };
-    for (size_t i = 0; i < 8; ++i) {
+    for (size_t i = 0; i < color_data::numPeaks; ++i) {
         const auto& p = color_data::peaks[i];
-        cabinetFilter.section(i).setGain(Gain<float>::Decibels(gain(p[0], p[1])));
+        cabinetFilter.section(i).setGain(Gain<float>::Decibels(gain(p[0], p[1]) * resonanceAmount));
         cabinetFilter.section(i).setFrequency(Frequency<float>::Hertz(geometric(p[2], p[3])));
         cabinetFilter.section(i).setQ(geometric(p[4], p[5]));
     }
-    cabinetFilter.section(8).setFrequency(
+
+    constexpr size_t highpassSection = color_data::numPeaks;
+    constexpr size_t firstShelfSection = highpassSection + 1;
+    constexpr size_t firstLowpassSection = firstShelfSection + 2;
+    cabinetFilter.section(highpassSection).setFrequency(
         Frequency<float>::Hertz(geometric(color_data::highpassFrequencyHz[0], color_data::highpassFrequencyHz[1])));
     const float shelfFrequency = geometric(color_data::shelfFrequencyHz[0], color_data::shelfFrequencyHz[1]);
     const float shelfGain = gain(color_data::shelfGainDb[0], color_data::shelfGainDb[1]);
-    for (size_t i = 9; i < 11; ++i) {
+    for (size_t i = firstShelfSection; i < firstShelfSection + 2; ++i) {
         cabinetFilter.section(i).setFrequency(Frequency<float>::Hertz(shelfFrequency));
-        cabinetFilter.section(i).setGain(Gain<float>::Decibels(shelfGain));
+        cabinetFilter.section(i).setGain(Gain<float>::Decibels(shelfGain * 0.5f));
     }
     const float lowpassFrequency = geometric(color_data::lowpassFrequencyHz[0], color_data::lowpassFrequencyHz[1]);
-    cabinetFilter.section(11).setFrequency(Frequency<float>::Hertz(lowpassFrequency));
-    cabinetFilter.section(12).setFrequency(Frequency<float>::Hertz(lowpassFrequency));
+    cabinetFilter.section(firstLowpassSection).setFrequency(Frequency<float>::Hertz(lowpassFrequency));
+    cabinetFilter.section(firstLowpassSection + 1).setFrequency(Frequency<float>::Hertz(lowpassFrequency));
+}
+
+void HexaGuitar::setResonance(float resonancePercent, bool skipSmoothing) {
+    resonanceAmount = std::clamp(resonancePercent, 0.0f, 100.0f) * 0.01f;
+    setColor(colorAmount, skipSmoothing);
 }
 
 void HexaGuitar::setTiltFrequency(float hertz, bool /*skipSmoothing*/) {
