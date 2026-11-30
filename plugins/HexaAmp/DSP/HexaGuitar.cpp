@@ -2,8 +2,17 @@
 #include "guitar_cabinet_data.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace jnsc::hexa_guitar {
+namespace {
+constexpr size_t highpassSection = color_data::numPeaks;
+constexpr size_t firstShelfSection = highpassSection + 1;
+constexpr size_t firstLowpassSection = firstShelfSection + 2;
+constexpr size_t biteComplementSection = firstLowpassSection + 2;
+constexpr size_t tiltSection = biteComplementSection + 1;
+} // namespace
+
 void HexaGuitar::prepare(size_t newMaxBlockSize, float newSampleRate) {
     using Response = BiquadFilter<float>::Response;
 
@@ -14,17 +23,11 @@ void HexaGuitar::prepare(size_t newMaxBlockSize, float newSampleRate) {
     oversampler.prepare(1, newMaxBlockSize);
     oversampledBuffer.resize(1, OVERSAMPLING_FACTOR * newMaxBlockSize);
 
-    // Prepare two sections for pre-filter: highpass, tilt
-    preFilter.prepare(1, sampleRate, 2);
+    // The pre-filter only removes low-frequency energy before the amp stages.
+    preFilter.prepare(1, sampleRate, 1);
 
-    // HIGHPASS
     preFilter.section(0).setResponse(Response::Highpass);
     preFilter.section(0).setFrequency(Frequency<float>::Hertz(PRE_HIGH_PASS_CUTOFF_HZ));
-
-    // TILT
-    preFilter.section(1).setResponse(Response::Tilt);
-    preFilter.section(1).setFrequency(Frequency<float>::Hertz(PRE_TILT_FREQUENCY_HZ));
-    preFilter.section(1).setQ(PRE_TILT_Q);
 
     // Prepare interstage highpass, lowpass, and mid boost
     interstageFilter.prepare(1, OVERSAMPLING_FACTOR * sampleRate, 3);
@@ -37,11 +40,7 @@ void HexaGuitar::prepare(size_t newMaxBlockSize, float newSampleRate) {
     interstageFilter.section(2).setResponse(Response::Peak);
     interstageFilter.section(2).setQ(MID_BOOST_Q);
 
-    constexpr size_t highpassSection = color_data::numPeaks;
-    constexpr size_t firstShelfSection = highpassSection + 1;
-    constexpr size_t firstLowpassSection = firstShelfSection + 2;
-    constexpr size_t biteComplementSection = firstLowpassSection + 2;
-    cabinetFilter.prepare(1, sampleRate, biteComplementSection + 1);
+    cabinetFilter.prepare(1, sampleRate, tiltSection + 1);
     for (size_t i = 0; i < color_data::numPeaks; ++i) {
         cabinetFilter.section(i).setResponse(Response::Peak);
         cabinetFilter.section(i).setQ(color_data::peaks[i][4]);
@@ -60,33 +59,60 @@ void HexaGuitar::prepare(size_t newMaxBlockSize, float newSampleRate) {
     cabinetFilter.section(biteComplementSection).setResponse(Response::Peak);
     cabinetFilter.section(biteComplementSection).setQ(MID_BOOST_Q);
     cabinetFilter.section(biteComplementSection).setGain(Gain<float>::Decibels(0.0f));
-    preAmpCompressor.prepare(1, OVERSAMPLING_FACTOR * sampleRate);
-    preAmpCompressor.setRatio(SQUISH_RATIO, true);
-    preAmpCompressor.setKnee(SQUISH_KNEE_DB, true);
-    preAmpCompressor.setAttackTimeRange(COMPRESSOR_ATTACK_MIN_MS, COMPRESSOR_ATTACK_MAX_MS);
-    preAmpCompressor.setReleaseTimeRange(COMPRESSOR_RELEASE_MIN_MS, COMPRESSOR_RELEASE_MAX_MS);
-    preAmpCompressor.setModulationRange(COMPRESSOR_MODULATION_MIN_DB, COMPRESSOR_MODULATION_MAX_DB);
-
+    cabinetFilter.section(tiltSection).setResponse(Response::Tilt);
+    cabinetFilter.section(tiltSection).setFrequency(Frequency<float>::Hertz(TILT_FREQUENCY_HZ));
+    cabinetFilter.section(tiltSection).setQ(TILT_Q);
+    cabinetFilter.section(tiltSection).setGain(Gain<float>::Decibels(0.0f));
     // SET DSP PARAM SMOOTHING
+    const float oversampledRate = OVERSAMPLING_FACTOR * sampleRate;
+    preAmpDrive.prepare(1, oversampledRate);
     drive.prepare(1, OVERSAMPLING_FACTOR * sampleRate);
     driveCompensation.prepare(1, OVERSAMPLING_FACTOR * sampleRate);
-    level.prepare(1, OVERSAMPLING_FACTOR * sampleRate);
-    makeupGain.prepare(1, OVERSAMPLING_FACTOR * sampleRate);
+    level.prepare(1, sampleRate);
+    squishIntensity.prepare(1, oversampledRate);
     powerAmpShape.prepare(1, OVERSAMPLING_FACTOR * sampleRate);
     preAmpBias.prepare(1, OVERSAMPLING_FACTOR * sampleRate);
     powerAmpBias.prepare(1, OVERSAMPLING_FACTOR * sampleRate);
+    squishMaxGainReductionDb.prepare(1, oversampledRate);
+    biasMemoryMax.prepare(1, oversampledRate);
+    supplySagMaxDb.prepare(1, oversampledRate);
+    preAmpDrive.setSmoothingTime(Time<float>::Milliseconds(PARAM_SMOOTH_TIME_MS));
     drive.setSmoothingTime(Time<float>::Milliseconds(PARAM_SMOOTH_TIME_MS));
     driveCompensation.setSmoothingTime(Time<float>::Milliseconds(PARAM_SMOOTH_TIME_MS));
     level.setSmoothingTime(Time<float>::Milliseconds(PARAM_SMOOTH_TIME_MS));
-    makeupGain.setSmoothingTime(Time<float>::Milliseconds(PARAM_SMOOTH_TIME_MS));
+    squishIntensity.setSmoothingTime(Time<float>::Milliseconds(PARAM_SMOOTH_TIME_MS));
     powerAmpShape.setSmoothingTime(Time<float>::Milliseconds(PARAM_SMOOTH_TIME_MS));
     preAmpBias.setSmoothingTime(Time<float>::Milliseconds(PARAM_SMOOTH_TIME_MS));
     powerAmpBias.setSmoothingTime(Time<float>::Milliseconds(PARAM_SMOOTH_TIME_MS));
+    squishMaxGainReductionDb.setSmoothingTime(Time<float>::Milliseconds(PARAM_SMOOTH_TIME_MS));
+    biasMemoryMax.setSmoothingTime(Time<float>::Milliseconds(PARAM_SMOOTH_TIME_MS));
+    supplySagMaxDb.setSmoothingTime(Time<float>::Milliseconds(PARAM_SMOOTH_TIME_MS));
+    const auto smoothingCoefficient = [oversampledRate](float timeMs) {
+        const float timeSeconds = timeMs * 0.001f;
+        return 1.0f - std::exp(-1.0f / (timeSeconds * oversampledRate));
+    };
+    compressionAttackCoefficient = smoothingCoefficient(SQUISH_GAIN_ATTACK_MS);
+    compressionReleaseCoefficient = smoothingCoefficient(SQUISH_GAIN_RELEASE_MS);
+    biasAttackCoefficient = smoothingCoefficient(BIAS_MEMORY_ATTACK_MS);
+    biasReleaseCoefficient = smoothingCoefficient(BIAS_MEMORY_RELEASE_MS);
+    sagAttackCoefficient = smoothingCoefficient(SUPPLY_SAG_ATTACK_MS);
+    sagReleaseCoefficient = smoothingCoefficient(SUPPLY_SAG_RELEASE_MS);
+
     preAmpBias.setTarget(0.0f, true);
     powerAmpBias.setTarget(0.0f, true);
-    updateDynamicsThresholds(true);
-    setMakeup(makeupDb, true);
+    squishMaxGainReductionDb.setTarget(SQUISH_MAX_GAIN_REDUCTION_DB, true);
+    biasMemoryMax.setTarget(BIAS_MEMORY_MAX, true);
+    supplySagMaxDb.setTarget(SUPPLY_SAG_MAX_DB, true);
+    preAmpDrive.setTarget(1.0f, true);
+    drive.setTarget(1.0f, true);
+    driveCompensation.setTarget(1.0f, true);
+    setSquish(0.0f, true);
+    setColor(50.0f, true);
     setResonance(100.0f, true);
+    setBite(0.0f, true);
+    setMidBoostFrequency(600.0f, true);
+    setTilt(50.0f, true);
+    setTiltFrequency(TILT_FREQUENCY_HZ, true);
 }
 
 void HexaGuitar::reset() {
@@ -94,10 +120,17 @@ void HexaGuitar::reset() {
     oversampler.reset();
     interstageFilter.reset();
     cabinetFilter.reset();
-    preAmpCompressor.reset();
     oversampledBuffer.clear();
+    compressionEnvelope = 0.0f;
+    biasMemory = 0.0f;
+    supplySag = 0.0f;
+    preAmpDrive.reset();
     drive.reset();
     driveCompensation.reset();
+    squishIntensity.reset();
+    squishMaxGainReductionDb.reset();
+    biasMemoryMax.reset();
+    supplySagMaxDb.reset();
 }
 
 void HexaGuitar::processBlock(const float* input, float* output, size_t numSamples) {
@@ -118,63 +151,115 @@ void HexaGuitar::processBlock(const float* input, float* output, size_t numSampl
 
         // Pre amp processing
         const float preBias = preAmpBias.getNextValue(0);
-        float preAmpOutput = waveshaper.processSample(PRE_AMP_GAIN_LIN * in + preBias, PRE_AMP_SHAPE) -
+        const float preAmpGain = preAmpDrive.getNextValue(0);
+        float preAmpOutput = waveshaper.processSample(preAmpGain * in + preBias, PRE_AMP_SHAPE) -
                              waveshaper.processSample(preBias, PRE_AMP_SHAPE);
-        float compressedPreAmpOutput = preAmpCompressor.processSample(0, preAmpOutput, preAmpOutput);
-        compressedPreAmpOutput *= makeupGain.getNextValue(0);
 
         // Interstage filtering
-        float interstageOutput = interstageFilter.processSample(0, compressedPreAmpOutput);
+        const float interstageOutput = interstageFilter.processSample(0, preAmpOutput);
 
-        // Process the power stage
+        // Squish adds envelope-driven compression, bias memory, and supply sag
+        // after interstage filtering without acting as a static input gain.
+        const float squish = squishIntensity.getNextValue(0);
+        compressionEnvelope = followEnvelope(compressionEnvelope,
+                                             std::abs(interstageOutput),
+                                             compressionAttackCoefficient,
+                                             compressionReleaseCoefficient);
+        const float envelopeDb = utils::mag2dB(std::max(compressionEnvelope, 1.0e-6f));
+        const float overThresholdDb = envelopeDb - SQUISH_COMPRESSION_THRESHOLD_DB;
+        const float halfKneeDb = SQUISH_COMPRESSION_KNEE_DB * 0.5f;
+        float compressedOverDb = 0.0f;
+        if (overThresholdDb > -halfKneeDb) {
+            if (overThresholdDb < halfKneeDb) {
+                const float kneePositionDb = overThresholdDb + halfKneeDb;
+                compressedOverDb = kneePositionDb * kneePositionDb / (2.0f * SQUISH_COMPRESSION_KNEE_DB);
+            } else {
+                compressedOverDb = overThresholdDb;
+            }
+        }
+        const float compressionSlope = 1.0f - 1.0f / SQUISH_COMPRESSION_RATIO;
+        const float maxGainReductionDb = squishMaxGainReductionDb.getNextValue(0);
+        const float gainReductionDb = std::min(maxGainReductionDb, compressedOverDb * compressionSlope * squish);
+
+        const float biasDemand =
+            std::clamp((envelopeDb - BIAS_MEMORY_START_DB) / BIAS_MEMORY_RANGE_DB, 0.0f, 1.0f);
+        biasMemory = followEnvelope(biasMemory, biasDemand, biasAttackCoefficient, biasReleaseCoefficient);
+        const float maxBiasMemory = biasMemoryMax.getNextValue(0);
+        const float dynamicBias = -maxBiasMemory * squish * biasMemory;
+
+        const float sagDemand =
+            std::clamp((envelopeDb - SUPPLY_SAG_START_DB) / SUPPLY_SAG_RANGE_DB, 0.0f, 1.0f);
+        supplySag = followEnvelope(supplySag, sagDemand, sagAttackCoefficient, sagReleaseCoefficient);
+        const float maxSupplySagDb = supplySagMaxDb.getNextValue(0);
+        const float headroomReductionDb = maxSupplySagDb * squish * supplySag;
+        const float compressionGain = utils::dB2Mag(-gainReductionDb);
+        const float supplyHeadroom = utils::dB2Mag(-headroomReductionDb);
+
+        // Process the power stage with the original user bias plus slow bias memory.
         const float driveGain = drive.getNextValue(0);
-        float powerAmpIn = interstageOutput * driveGain;
-        float shape = powerAmpShape.getNextValue(0);
+        const float powerAmpIn = interstageOutput * driveGain * compressionGain;
+        const float shape = powerAmpShape.getNextValue(0);
         const float powerBias = powerAmpBias.getNextValue(0);
-        float powerAmpOutput =
-            waveshaper.processSample(powerAmpIn + powerBias, shape) - waveshaper.processSample(powerBias, shape);
+        const float effectivePowerBias = powerBias + dynamicBias;
+        // Lower headroom drives the shaper harder while lowering its output ceiling.
+        const float headroomScaledInput = powerAmpIn / supplyHeadroom;
+        const float headroomScaledBias = effectivePowerBias / supplyHeadroom;
+        float powerAmpOutput = supplyHeadroom *
+                               (waveshaper.processSample(headroomScaledInput + headroomScaledBias, shape) -
+                                waveshaper.processSample(headroomScaledBias, shape));
 
+        const float fixedMakeupDb = SQUISH_FIXED_MAKEUP_MODIFIER * maxGainReductionDb * squish;
+        powerAmpOutput *= utils::dB2Mag(fixedMakeupDb);
         powerAmpOutput *= driveCompensation.getNextValue(0);
         oversampledBuffer[0][n] = powerAmpOutput;
-
-        // Apply level gain
-        oversampledBuffer[0][n] *= level.getNextValue(0);
     }
 
     // Downsample
     oversampler.downsample(oversampledBuffer.readPtrs(), outputs, numSamples);
 
+    const float* cabinetInput[] = {output};
+    cabinetFilter.processBlock(cabinetInput, outputs, numSamples);
+
     // Post-filter processing
-    cabinetFilter.processBlock(outputs, outputs, numSamples);
+    for (size_t n = 0; n < numSamples; ++n) {
+        outputs[0][n] *= level.getNextValue(0);
+    }
 }
 
 void HexaGuitar::setDrive(float drivePercent, bool skipSmoothing) {
-    // Implementation for setting drive
-    float t = drivePercent * 0.01f;
-    float driveDb = DRIVE_MIN_DB + (DRIVE_MAX_DB - DRIVE_MIN_DB) * t;
-    drive.setTarget(utils::dB2Mag(driveDb), skipSmoothing);
-    driveCompensation.setTarget(utils::dB2Mag(-driveDb * DRIVE_COMPENSATION_MODIFIER));
+    const float t = std::clamp(drivePercent * 0.01f, 0.0f, 1.0f);
+    const float preAmpDriveDb = PRE_AMP_DRIVE_MAX_DB * std::pow(t, PRE_AMP_DRIVE_CURVE);
+    const float powerAmpDriveDb = POWER_AMP_DRIVE_MAX_DB * std::pow(t, POWER_AMP_DRIVE_CURVE);
+    preAmpDrive.setTarget(utils::dB2Mag(preAmpDriveDb), skipSmoothing);
+    drive.setTarget(utils::dB2Mag(powerAmpDriveDb), skipSmoothing);
+    const float combinedDriveDb = preAmpDriveDb + powerAmpDriveDb;
+    driveCompensation.setTarget(
+        utils::dB2Mag(-combinedDriveDb * DRIVE_COMPENSATION_MODIFIER), skipSmoothing);
 }
 
-void HexaGuitar::setBite(float bitePercent, bool skipSmoothing) {
-    // Implementation for setting bite
-    float biteDb = MID_BOOST_MIN_DB + (MID_BOOST_MAX_DB - MID_BOOST_MIN_DB) * (bitePercent * 0.01);
-    interstageFilter.section(2).setGain(Gain<float>::Decibels(biteDb));
-    cabinetFilter.section(color_data::numPeaks + 5)
-        .setGain(Gain<float>::Decibels(-biteDb * FOCUS_COMPENSATION_MODIFIER));
+void HexaGuitar::setBite(float biteValue, bool) {
+    bitePercent = std::clamp(biteValue, 0.0f, 100.0f);
+    if (sampleRate <= 0.0f)
+        return;
+    updateInterstageBiteFilter(bitePercent, midBoostFrequencyHz);
+    updateCabinetBiteFilter(bitePercent, midBoostFrequencyHz);
 }
 
 void HexaGuitar::setSquish(float squishPercent, bool skipSmoothing) {
-    squishAmount = squishPercent * 0.01f;
-    updateDynamicsThresholds(skipSmoothing);
-    setMakeup(makeupDb, skipSmoothing);
+    const float t = std::clamp(squishPercent * 0.01f, 0.0f, 1.0f);
+    squishIntensity.setTarget(t * t, skipSmoothing);
 }
 
-void HexaGuitar::updateDynamicsThresholds(bool skipSmoothing) {
-    const float thresholdLow = std::min(COMPRESSOR_THRESHOLD_MIN_DB, COMPRESSOR_THRESHOLD_MAX_DB);
-    const float thresholdHigh = std::max(COMPRESSOR_THRESHOLD_MIN_DB, COMPRESSOR_THRESHOLD_MAX_DB);
-    const float thresholdDb = thresholdHigh + (thresholdLow - thresholdHigh) * squishAmount;
-    preAmpCompressor.setThreshold(thresholdDb, skipSmoothing);
+void HexaGuitar::setSquishMaxGainReduction(float decibels, bool skipSmoothing) {
+    squishMaxGainReductionDb.setTarget(decibels, skipSmoothing);
+}
+
+void HexaGuitar::setBiasMemoryMax(float bias, bool skipSmoothing) {
+    biasMemoryMax.setTarget(bias, skipSmoothing);
+}
+
+void HexaGuitar::setSupplySagMax(float decibels, bool skipSmoothing) {
+    supplySagMaxDb.setTarget(decibels, skipSmoothing);
 }
 
 void HexaGuitar::setLevel(float gainPercent, bool skipSmoothing) {
@@ -183,14 +268,12 @@ void HexaGuitar::setLevel(float gainPercent, bool skipSmoothing) {
     level.setTarget(t * t, skipSmoothing);
 }
 
-void HexaGuitar::setMidBoostFrequency(float hertz, bool /*skipSmoothing*/) {
-    interstageFilter.section(2).setFrequency(Frequency<float>::Hertz(hertz));
-    cabinetFilter.section(color_data::numPeaks + 5).setFrequency(Frequency<float>::Hertz(hertz));
-}
-
-void HexaGuitar::setMakeup(float decibels, bool skipSmoothing) {
-    makeupDb = decibels;
-    makeupGain.setTarget(utils::dB2Mag(makeupDb * squishAmount), skipSmoothing);
+void HexaGuitar::setMidBoostFrequency(float hertz, bool) {
+    midBoostFrequencyHz = std::max(hertz, 1.0e-3f);
+    if (sampleRate <= 0.0f)
+        return;
+    updateInterstageBiteFilter(bitePercent, midBoostFrequencyHz);
+    updateCabinetBiteFilter(bitePercent, midBoostFrequencyHz);
 }
 
 void HexaGuitar::setPowerAmpShape(float shape, bool skipSmoothing) {
@@ -205,22 +288,48 @@ void HexaGuitar::setPowerAmpBias(float bias, bool skipSmoothing) {
     powerAmpBias.setTarget(bias, skipSmoothing);
 }
 
-void HexaGuitar::setColor(float colorPercent, bool skipSmoothing) {
-    colorPercent = std::clamp(colorPercent, 0.0f, 100.0f);
-    colorAmount = colorPercent;
-    const float t = colorPercent * 0.01f;
+void HexaGuitar::setColor(float colorValue, bool) {
+    cabinetColorPercent = std::clamp(colorValue, 0.0f, 100.0f);
+    if (sampleRate > 0.0f)
+        updateCabinetColorFilter(cabinetColorPercent, cabinetResonancePercent);
+}
+
+void HexaGuitar::setResonance(float resonanceValue, bool) {
+    cabinetResonancePercent = std::clamp(resonanceValue, 0.0f, 100.0f);
+    if (sampleRate > 0.0f)
+        updateCabinetColorFilter(cabinetColorPercent, cabinetResonancePercent);
+}
+
+void HexaGuitar::setTiltFrequency(float hertz, bool) {
+    cabinetTiltFrequencyHz = std::max(hertz, 1.0e-3f);
+    if (sampleRate > 0.0f)
+        updateCabinetTiltFilter(cabinetTiltPercent, cabinetTiltFrequencyHz);
+}
+
+void HexaGuitar::setTilt(float tiltValue, bool) {
+    cabinetTiltPercent = std::clamp(tiltValue, 0.0f, 100.0f);
+    if (sampleRate > 0.0f)
+        updateCabinetTiltFilter(cabinetTiltPercent, cabinetTiltFrequencyHz);
+}
+
+void HexaGuitar::updateInterstageBiteFilter(float bitePercent, float hertz) {
+    const float biteDb = MID_BOOST_MAX_DB * (bitePercent * 0.01f);
+    interstageFilter.section(2).setFrequency(Frequency<float>::Hertz(hertz));
+    interstageFilter.section(2).setGain(Gain<float>::Decibels(biteDb));
+}
+
+void HexaGuitar::updateCabinetColorFilter(float colorPercent, float resonancePercent) {
+    const float t = std::clamp(colorPercent * 0.01f, 0.0f, 1.0f);
+    const float resonance = std::clamp(resonancePercent * 0.01f, 0.0f, 1.0f);
     const auto gain = [t](float a, float b) { return a + t * (b - a); };
     const auto geometric = [t](float a, float b) { return std::exp(std::log(a) + t * (std::log(b) - std::log(a))); };
     for (size_t i = 0; i < color_data::numPeaks; ++i) {
         const auto& p = color_data::peaks[i];
-        cabinetFilter.section(i).setGain(Gain<float>::Decibels(gain(p[0], p[1]) * resonanceAmount));
+        cabinetFilter.section(i).setGain(Gain<float>::Decibels(gain(p[0], p[1]) * resonance));
         cabinetFilter.section(i).setFrequency(Frequency<float>::Hertz(geometric(p[2], p[3])));
         cabinetFilter.section(i).setQ(geometric(p[4], p[5]));
     }
 
-    constexpr size_t highpassSection = color_data::numPeaks;
-    constexpr size_t firstShelfSection = highpassSection + 1;
-    constexpr size_t firstLowpassSection = firstShelfSection + 2;
     cabinetFilter.section(highpassSection).setFrequency(
         Frequency<float>::Hertz(geometric(color_data::highpassFrequencyHz[0], color_data::highpassFrequencyHz[1])));
     const float shelfFrequency = geometric(color_data::shelfFrequencyHz[0], color_data::shelfFrequencyHz[1]);
@@ -234,19 +343,17 @@ void HexaGuitar::setColor(float colorPercent, bool skipSmoothing) {
     cabinetFilter.section(firstLowpassSection + 1).setFrequency(Frequency<float>::Hertz(lowpassFrequency));
 }
 
-void HexaGuitar::setResonance(float resonancePercent, bool skipSmoothing) {
-    resonanceAmount = std::clamp(resonancePercent, 0.0f, 100.0f) * 0.01f;
-    setColor(colorAmount, skipSmoothing);
+void HexaGuitar::updateCabinetBiteFilter(float bitePercent, float hertz) {
+    const float biteDb = MID_BOOST_MAX_DB * (bitePercent * 0.01f);
+    cabinetFilter.section(biteComplementSection).setFrequency(Frequency<float>::Hertz(hertz));
+    cabinetFilter.section(biteComplementSection).setGain(Gain<float>::Decibels(-biteDb * FOCUS_COMPENSATION_MODIFIER));
 }
 
-void HexaGuitar::setTiltFrequency(float hertz, bool /*skipSmoothing*/) {
-    preFilter.section(1).setFrequency(Frequency<float>::Hertz(hertz));
-}
-
-void HexaGuitar::setTilt(float tiltPercent, bool skipSmoothing) {
-    // Implementation for setting body
-    float tiltDb = PRE_TILT_MIN_DB + (PRE_TILT_MAX_DB - PRE_TILT_MIN_DB) * (tiltPercent * 0.01);
-    preFilter.section(1).setGain(Gain<float>::Decibels(tiltDb));
+void HexaGuitar::updateCabinetTiltFilter(float tiltPercent, float hertz) {
+    const float t = std::clamp(tiltPercent * 0.01f, 0.0f, 1.0f);
+    const float tiltDb = TILT_MIN_DB + (TILT_MAX_DB - TILT_MIN_DB) * t;
+    cabinetFilter.section(tiltSection).setFrequency(Frequency<float>::Hertz(hertz));
+    cabinetFilter.section(tiltSection).setGain(Gain<float>::Decibels(tiltDb));
 }
 
 } // namespace jnsc::hexa_guitar

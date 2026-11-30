@@ -57,9 +57,17 @@ HexaAmpAudioProcessor::HexaAmpAudioProcessor()
         if (effectPrepared)
             hexaGuitar.setPowerAmpShape(value, skipSmoothing);
     });
-    parameterManager.on(ID::GuitarMakeup, [this](float value, bool skipSmoothing) {
+    parameterManager.on(ID::GuitarSquishMaxGainReduction, [this](float value, bool skipSmoothing) {
         if (effectPrepared)
-            hexaGuitar.setMakeup(value, skipSmoothing);
+            hexaGuitar.setSquishMaxGainReduction(value, skipSmoothing);
+    });
+    parameterManager.on(ID::GuitarBiasMemoryMax, [this](float value, bool skipSmoothing) {
+        if (effectPrepared)
+            hexaGuitar.setBiasMemoryMax(value, skipSmoothing);
+    });
+    parameterManager.on(ID::GuitarSupplySagMax, [this](float value, bool skipSmoothing) {
+        if (effectPrepared)
+            hexaGuitar.setSupplySagMax(value, skipSmoothing);
     });
     parameterManager.on(ID::GuitarStage1Bias, [this](float value, bool skipSmoothing) {
         if (effectPrepared)
@@ -88,10 +96,12 @@ HexaAmpAudioProcessor::HexaAmpAudioProcessor()
     bindBass(ID::BassStage1Bias, [](auto& dsp, float value, bool skip) { dsp.setPreAmpBias(value, skip); });
     bindBass(ID::BassStage2Bias, [](auto& dsp, float value, bool skip) { dsp.setPowerAmpBias(value, skip); });
     bindBass(ID::BassPowerAmpShape, [](auto& dsp, float value, bool skip) { dsp.setPowerAmpShape(value, skip); });
-    bindBass(ID::BassMakeup, [](auto& dsp, float value, bool skip) { dsp.setMakeup(value, skip); });
+    bindBass(ID::BassSquishMaxGainReduction, [](auto& dsp, float value, bool skip) {
+        dsp.setSquishMaxGainReduction(value, skip);
+    });
+    bindBass(ID::BassBiasMemoryMax, [](auto& dsp, float value, bool skip) { dsp.setBiasMemoryMax(value, skip); });
+    bindBass(ID::BassSupplySagMax, [](auto& dsp, float value, bool skip) { dsp.setSupplySagMax(value, skip); });
     bindBass(ID::BassLowBandMakeup, [](auto& dsp, float value, bool skip) { dsp.setLowBandMakeup(value, skip); });
-    bindBass(
-        ID::BassLowBandThreshold, [](auto& dsp, float value, bool skip) { dsp.setLowBandThreshold(value, skip); });
 }
 
 HexaAmpAudioProcessor::~HexaAmpAudioProcessor() {}
