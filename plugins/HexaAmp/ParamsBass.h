@@ -18,13 +18,13 @@ inline void addTo(jnsc::juce_interface::ParameterSet<ID>& params) {
     params.add(FloatParam<ID>{ID::BassResonance, "Resonance", 0.0f, 100.0f, 100.0f, "%", 1.0f});
     params.add(FloatParam<ID>{ID::BassTilt, "Tilt", 0.0f, 100.0f, 50.0f, "%", 1.0f});
     params.add(FloatParam<ID>{ID::BassBiteFrequency, "Focus", 150.0f, 2000.0f, 1100.0f, "Hz", 0.5f, false});
-    params.add(FloatParam<ID>{ID::BassStage1Bias, "Stage 1 Bias", -0.15f, 0.15f, 0.0f, "", 1.0f, false});
+    params.add(FloatParam<ID>{ID::BassStage1Bias, "Stage 1 Bias", -0.15f, 0.15f, 0.1f, "", 1.0f, false});
     params.add(FloatParam<ID>{ID::BassStage2Bias, "Stage 2 Bias", -1.0f, 1.0f, 0.0f, "", 1.0f, false});
-    params.add(FloatParam<ID>{ID::BassPowerAmpShape, "Power Amp Shape", 1.5f, 5.0f, 2.0f, "", 1.0f, false});
+    params.add(FloatParam<ID>{ID::BassPowerAmpShape, "Power Amp Shape", 1.5f, 5.0f, 3.0f, "", 1.0f, false});
     params.add(FloatParam<ID>{ID::BassSquishMaxGainReduction, "Squish Max Gain Reduction", 0.0f, 40.0f, 10.0f, "dB", 1.0f, false});
     params.add(FloatParam<ID>{ID::BassBiasMemoryMax, "Bias Memory Max", 0.0f, 0.5f, 0.15f, "", 0.01f, false});
     params.add(FloatParam<ID>{ID::BassSupplySagMax, "Supply Sag Max", 0.0f, 20.0f, 3.5f, "dB", 0.1f, false});
-    params.add(FloatParam<ID>{ID::BassLowBandMakeup, "Low Makeup", 0.0f, 24.0f, 0.0f, "dB", 1.0f, false});
+    params.add(FloatParam<ID>{ID::BassLowBandMakeup, "Low Makeup", 0.0f, 24.0f, 8.0f, "dB", 1.0f, false});
     params.add(FloatParam<ID>{ID::BassCrossoverFrequency, "Tilt", 100.0f, 350.0f, 180.0f, "Hz", 0.5f, false});
 
     params.setPolygonSegment(ID::BassDrive, 0);

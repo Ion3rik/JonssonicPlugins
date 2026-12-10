@@ -6,6 +6,8 @@
 #include <jonssonic/core/common/audio_buffer.h>
 #include <jonssonic/core/common/dsp_param.h>
 #include <jonssonic/core/common/quantities.h>
+#include <jonssonic/core/dynamics/gain_computer.h>
+#include <jonssonic/core/dynamics/envelope_follower.h>
 #include <jonssonic/core/filters/biquad_filter.h>
 #include <jonssonic/core/nonlinear/wave_shaper.h>
 #include <jonssonic/core/oversampling/oversampler.h>
@@ -18,6 +20,7 @@ class HexaGuitar {
     // GENERAL
     static constexpr size_t OVERSAMPLING_FACTOR = 8;
     static constexpr float PARAM_SMOOTH_TIME_MS = 50.0;
+    static constexpr float CONTROL_RATE_HZ = 1000.0;
 
     // PRE FILTER
     static constexpr float PRE_HIGH_PASS_CUTOFF_HZ = 50.0;
@@ -141,9 +144,9 @@ class HexaGuitar {
      * @brief Set color amount in percent.
      * @param colorPercent Color amount in percent.
      */
-    void setColor(float colorPercent, bool = false);
-    void setResonance(float resonancePercent, bool = false);
-    void setMidBoostFrequency(float hertz, bool = false);
+    void setColor(float colorPercent, bool skipSmoothing = false);
+    void setResonance(float resonancePercent, bool skipSmoothing = false);
+    void setMidBoostFrequency(float hertz, bool skipSmoothing = false);
     void setPowerAmpShape(float shape, bool skipSmoothing = false);
     void setPreAmpBias(float bias, bool skipSmoothing = false);
     void setPowerAmpBias(float bias, bool skipSmoothing = false);
@@ -152,8 +155,8 @@ class HexaGuitar {
      * @brief Set tilt amount in percent. (0 = darkest, 100 = brightest)
      * @param tiltPercent Tilt amount in percent.
      */
-    void setTilt(float tiltPercent, bool = false);
-    void setTiltFrequency(float hertz, bool = false);
+    void setTilt(float tiltPercent, bool skipSmoothing = false);
+    void setTiltFrequency(float hertz, bool skipSmoothing = false);
 
     /// Get number of channels.
     size_t getNumChannels() const { return 1; }
@@ -165,27 +168,13 @@ class HexaGuitar {
     size_t getLatencySamples() const { return oversampler.getLatencySamples(); }
 
   private:
-    void updateInterstageBiteFilter(float bitePercent, float hertz);
-    void updateCabinetColorFilter(float colorPercent, float resonancePercent);
-    void updateCabinetBiteFilter(float bitePercent, float hertz);
-    void updateCabinetTiltFilter(float tiltPercent, float hertz);
-
-    static float followEnvelope(float current, float target, float attackCoefficient, float releaseCoefficient) {
-        const float coefficient = target > current ? attackCoefficient : releaseCoefficient;
-        return current + coefficient * (target - current);
-    }
+    void updateInterstageBiteFilter(float bitePercent, float hertz, bool skipSmoothing = false);
+    void updateCabinetColorFilter(float colorPercent, float resonancePercent, bool skipSmoothing = false);
+    void updateCabinetBiteFilter(float bitePercent, float hertz, bool skipSmoothing = false);
+    void updatePreTiltFilter(float tiltPercent, float hertz, bool skipSmoothing = false);
 
     // GLOBAL PARAMETERS
     float sampleRate = 0.0f;
-    float compressionEnvelope = 0.0f;
-    float biasMemory = 0.0f;
-    float supplySag = 0.0f;
-    float compressionAttackCoefficient = 0.0f;
-    float compressionReleaseCoefficient = 0.0f;
-    float biasAttackCoefficient = 0.0f;
-    float biasReleaseCoefficient = 0.0f;
-    float sagAttackCoefficient = 0.0f;
-    float sagReleaseCoefficient = 0.0f;
     float bitePercent = 0.0f;
     float midBoostFrequencyHz = 600.0f;
     float cabinetColorPercent = 50.0f;
@@ -195,6 +184,9 @@ class HexaGuitar {
 
     // OVERSAMPLED BUFFER
     AudioBuffer<float> oversampledBuffer;
+    AudioBuffer<float> compressionBuffer;
+    AudioBuffer<float> biasDemandBuffer;
+    AudioBuffer<float> supplySagDemandBuffer;
 
     // PARAMS
     DspParam<float> preAmpDrive;
@@ -207,6 +199,11 @@ class HexaGuitar {
     DspParam<float> squishMaxGainReductionDb;
     DspParam<float> biasMemoryMax;
     DspParam<float> supplySagMaxDb;
+
+    EnvelopeFollower<float, EnvelopeType::Peak> compressionFollower;
+    EnvelopeFollower<float, EnvelopeType::Peak> biasMemoryFollower;
+    EnvelopeFollower<float, EnvelopeType::Peak> supplySagFollower;
+    GainComputer<float, CompressorPolicy<float>> compressionGainComputer;
     DspParam<float> driveCompensation;
 
     // FILTERS

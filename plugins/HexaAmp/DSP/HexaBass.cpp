@@ -5,6 +5,16 @@
 #include <cmath>
 
 namespace jnsc::hexa_bass {
+namespace {
+template <typename T> const T* const* mono(const T*& channel) {
+    return &channel;
+}
+
+template <typename T> T* const* mono(T*& channel) {
+    return &channel;
+}
+} // namespace
+
 void HexaBass::prepare(size_t newMaxBlockSize, float newSampleRate) {
     using Response = BiquadFilter<float>::Response;
 
@@ -14,6 +24,9 @@ void HexaBass::prepare(size_t newMaxBlockSize, float newSampleRate) {
     // Prepare oversampler
     oversampler.prepare(1, newMaxBlockSize);
     oversampledBuffer.resize(1, OVERSAMPLING_FACTOR * newMaxBlockSize);
+    compressionBuffer.resize(1, OVERSAMPLING_FACTOR * newMaxBlockSize);
+    biasDemandBuffer.resize(1, OVERSAMPLING_FACTOR * newMaxBlockSize);
+    supplySagDemandBuffer.resize(1, OVERSAMPLING_FACTOR * newMaxBlockSize);
     lowBandBuffer.resize(1, newMaxBlockSize);
 
     // Split at the host rate so the low band bypasses oversampling.
@@ -22,18 +35,21 @@ void HexaBass::prepare(size_t newMaxBlockSize, float newSampleRate) {
 
     // Prepare interstage filtering for the driven high band:
     // section 0 = anti-fizz lowpass, section 1 = Bite (high-mid).
-    interstageFilter.prepare(1, OVERSAMPLING_FACTOR * sampleRate, 2);
+    const float oversampledRate = OVERSAMPLING_FACTOR * sampleRate;
+    interstageFilter.prepare(
+        1, oversampledRate, 2, OVERSAMPLING_FACTOR * CONTROL_RATE_HZ);
     interstageFilter.section(0).setResponse(Response::Lowpass);
     interstageFilter.section(0).setFrequency(Frequency<float>::Hertz(INTERSTAGE_LOWPASS_CUTOFF_HZ));
     interstageFilter.section(0).setQ(INTERSTAGE_LOWPASS_Q);
     interstageFilter.section(1).setResponse(Response::Peak);
     interstageFilter.section(1).setQ(MID_BOOST_Q);
     interstageFilter.section(1).setFrequency(Frequency<float>::Hertz(MID_BOOST_FREQUENCY_HZ));
+    interstageFilter.setParameterSmoothingTime(Time<float>::Milliseconds(PARAM_SMOOTH_TIME_MS));
     // Prepare the cabinet filter: peaks, highpass, two shelves, and the Bite complement peak.
     constexpr size_t highpassSection = color_data::numPeaks;
     constexpr size_t firstShelfSection = highpassSection + 1;
     constexpr size_t biteComplementSection = firstShelfSection + 2;
-    cabinetFilter.prepare(1, sampleRate, biteComplementSection + 1);
+    cabinetFilter.prepare(1, sampleRate, biteComplementSection + 1, CONTROL_RATE_HZ);
     for (size_t i = 0; i < color_data::numPeaks; ++i) {
         cabinetFilter.section(i).setResponse(Response::Peak);
         cabinetFilter.section(i).setQ(color_data::peaks[i][4]);
@@ -48,6 +64,7 @@ void HexaBass::prepare(size_t newMaxBlockSize, float newSampleRate) {
     cabinetFilter.section(biteComplementSection).setResponse(Response::Peak);
     cabinetFilter.section(biteComplementSection).setQ(MID_BOOST_Q);
     cabinetFilter.section(biteComplementSection).setGain(Gain<float>::Decibels(0.0f));
+    cabinetFilter.setParameterSmoothingTime(Time<float>::Milliseconds(PARAM_SMOOTH_TIME_MS));
     lowBandCompressor.prepare(1, sampleRate);
     lowBandCompressor.setThreshold(COMPRESSOR_THRESHOLD_DB, true);
     lowBandCompressor.setRatio(LOW_BAND_COMPRESSOR_RATIO, true);
@@ -60,7 +77,6 @@ void HexaBass::prepare(size_t newMaxBlockSize, float newSampleRate) {
     lowBandDelay.setDelay(Time<float>::Samples(oversamplerLatency), true);
 
     // SET DSP PARAM SMOOTHING
-    const float oversampledRate = OVERSAMPLING_FACTOR * sampleRate;
     preAmpDrive.prepare(1, oversampledRate);
     drive.prepare(1, oversampledRate);
     level.prepare(1, sampleRate);
@@ -92,16 +108,19 @@ void HexaBass::prepare(size_t newMaxBlockSize, float newSampleRate) {
     lowBandMakeupGain.setSmoothingTime(Time<float>::Milliseconds(PARAM_SMOOTH_TIME_MS));
     highBandGain.setSmoothingTime(Time<float>::Milliseconds(PARAM_SMOOTH_TIME_MS));
 
-    const auto smoothingCoefficient = [oversampledRate](float timeMs) {
-        const float timeSeconds = timeMs * 0.001f;
-        return 1.0f - std::exp(-1.0f / (timeSeconds * oversampledRate));
-    };
-    compressionAttackCoefficient = smoothingCoefficient(SQUISH_GAIN_ATTACK_MS);
-    compressionReleaseCoefficient = smoothingCoefficient(SQUISH_GAIN_RELEASE_MS);
-    biasAttackCoefficient = smoothingCoefficient(BIAS_MEMORY_ATTACK_MS);
-    biasReleaseCoefficient = smoothingCoefficient(BIAS_MEMORY_RELEASE_MS);
-    sagAttackCoefficient = smoothingCoefficient(SUPPLY_SAG_ATTACK_MS);
-    sagReleaseCoefficient = smoothingCoefficient(SUPPLY_SAG_RELEASE_MS);
+    compressionFollower.prepare(1, oversampledRate);
+    compressionFollower.setAttackTime(Time<float>::Milliseconds(SQUISH_GAIN_ATTACK_MS), true);
+    compressionFollower.setReleaseTime(Time<float>::Milliseconds(SQUISH_GAIN_RELEASE_MS), true);
+    compressionGainComputer.prepare(1, oversampledRate);
+    compressionGainComputer.setThreshold(SQUISH_COMPRESSION_THRESHOLD_DB, true);
+    compressionGainComputer.setRatio(SQUISH_COMPRESSION_RATIO, true);
+    compressionGainComputer.setKnee(SQUISH_COMPRESSION_KNEE_DB, true);
+    biasMemoryFollower.prepare(1, oversampledRate);
+    biasMemoryFollower.setAttackTime(Time<float>::Milliseconds(BIAS_MEMORY_ATTACK_MS), true);
+    biasMemoryFollower.setReleaseTime(Time<float>::Milliseconds(BIAS_MEMORY_RELEASE_MS), true);
+    supplySagFollower.prepare(1, oversampledRate);
+    supplySagFollower.setAttackTime(Time<float>::Milliseconds(SUPPLY_SAG_ATTACK_MS), true);
+    supplySagFollower.setReleaseTime(Time<float>::Milliseconds(SUPPLY_SAG_RELEASE_MS), true);
 
     preAmpBias.setTarget(0.0f, true);
     powerAmpBias.setTarget(0.0f, true);
@@ -128,10 +147,13 @@ void HexaBass::reset() {
     lowBandCompressor.reset();
     lowBandDelay.reset();
     oversampledBuffer.clear();
+    compressionBuffer.clear();
+    biasDemandBuffer.clear();
+    supplySagDemandBuffer.clear();
     lowBandBuffer.clear();
-    compressionEnvelope = 0.0f;
-    biasMemory = 0.0f;
-    supplySag = 0.0f;
+    compressionFollower.reset();
+    biasMemoryFollower.reset();
+    supplySagFollower.reset();
     preAmpDrive.reset();
     drive.reset();
     driveCompensation.reset();
@@ -142,8 +164,6 @@ void HexaBass::reset() {
 }
 
 void HexaBass::processBlock(const float* input, float* output, size_t numSamples) {
-    float* outputs[] = {output};
-
     // Split before the nonlinear amp path.
     for (size_t n = 0; n < numSamples; ++n) {
         const auto bands = xover.processSample(0, input[n]);
@@ -151,59 +171,62 @@ void HexaBass::processBlock(const float* input, float* output, size_t numSamples
         const float lowBand = lowBandCompressor.processSample(0, lowBandInput, lowBandInput);
         const float lowBandMakeup = lowBandMakeupGain.getNextValue(0);
         lowBandBuffer[0][n] = lowBandDelay.processSample(0, lowBand * lowBandMakeup * lowBandGain.getNextValue(0));
-        outputs[0][n] = bands[1];
+        output[n] = bands[1];
     }
 
     // Only the driven high band enters the oversampled amp path.
-    const float* highBandInput[] = {output};
-    size_t numOversampledSamples = oversampler.upsample(highBandInput, oversampledBuffer.writePtrs(), numSamples);
+    size_t numOversampledSamples =
+        oversampler.upsample(mono(output), oversampledBuffer.writePtrs(), numSamples);
 
-    // Distortion processing
+    // Pre-amp processing
     for (size_t n = 0; n < numOversampledSamples; ++n) {
-
-        // Current input
-        float in = oversampledBuffer[0][n];
-
-        // Pre amp processing
+        const float in = oversampledBuffer[0][n];
         const float preBias = preAmpBias.getNextValue(0);
         const float preAmpGain = preAmpDrive.getNextValue(0);
-        const float preAmpOutput = waveshaper.processSample(preAmpGain * in + preBias, PRE_AMP_SHAPE) -
-                             waveshaper.processSample(preBias, PRE_AMP_SHAPE);
+        oversampledBuffer[0][n] =
+            waveshaper.processSample(preAmpGain * in + preBias, PRE_AMP_SHAPE) -
+            waveshaper.processSample(preBias, PRE_AMP_SHAPE);
+    }
 
-        // Interstage filtering
-        const float interstageOutput = interstageFilter.processSample(0, preAmpOutput);
+    // Interstage filtering
+    interstageFilter.processBlock(
+        oversampledBuffer.readPtrs(), oversampledBuffer.writePtrs(), numOversampledSamples);
 
-        // Squish adds envelope-driven compression, bias memory, and supply sag to the driven high band.
-        const float squish = squishIntensity.getNextValue(0);
-        compressionEnvelope = followEnvelope(compressionEnvelope,
-                                             std::abs(interstageOutput),
-                                             compressionAttackCoefficient,
-                                             compressionReleaseCoefficient);
-        const float envelopeDb = utils::mag2dB(std::max(compressionEnvelope, 1.0e-6f));
-        const float overThresholdDb = envelopeDb - SQUISH_COMPRESSION_THRESHOLD_DB;
-        const float halfKneeDb = SQUISH_COMPRESSION_KNEE_DB * 0.5f;
-        float compressedOverDb = 0.0f;
-        if (overThresholdDb > -halfKneeDb) {
-            if (overThresholdDb < halfKneeDb) {
-                const float kneePositionDb = overThresholdDb + halfKneeDb;
-                compressedOverDb = kneePositionDb * kneePositionDb / (2.0f * SQUISH_COMPRESSION_KNEE_DB);
-            } else {
-                compressedOverDb = overThresholdDb;
-            }
-        }
-        const float compressionSlope = 1.0f - 1.0f / SQUISH_COMPRESSION_RATIO;
-        const float maxGainReductionDb = squishMaxGainReductionDb.getNextValue(0);
-        const float gainReductionDb = std::min(maxGainReductionDb, compressedOverDb * compressionSlope * squish);
+    // Compression envelope
+    compressionFollower.processBlock(
+        oversampledBuffer.readPtrs(), compressionBuffer.writePtrs(), numOversampledSamples);
 
-        const float biasDemand =
+    // Bias memory and supply sag demands
+    for (size_t n = 0; n < numOversampledSamples; ++n) {
+        const float envelopeDb = utils::mag2dB(std::max(compressionBuffer[0][n], 1.0e-6f));
+        biasDemandBuffer[0][n] =
             std::clamp((envelopeDb - BIAS_MEMORY_START_DB) / BIAS_MEMORY_RANGE_DB, 0.0f, 1.0f);
-        biasMemory = followEnvelope(biasMemory, biasDemand, biasAttackCoefficient, biasReleaseCoefficient);
+        supplySagDemandBuffer[0][n] =
+            std::clamp((envelopeDb - SUPPLY_SAG_START_DB) / SUPPLY_SAG_RANGE_DB, 0.0f, 1.0f);
+    }
+
+    biasMemoryFollower.processBlock(
+        biasDemandBuffer.readPtrs(), biasDemandBuffer.writePtrs(), numOversampledSamples);
+    supplySagFollower.processBlock(
+        supplySagDemandBuffer.readPtrs(), supplySagDemandBuffer.writePtrs(), numOversampledSamples);
+
+    // Convert the compression envelope to gain reduction in dB.
+    compressionGainComputer.processBlock(
+        compressionBuffer.readPtrs(), compressionBuffer.writePtrs(), numOversampledSamples);
+
+    // Power stage with envelope-driven compression, bias memory, and supply sag.
+    for (size_t n = 0; n < numOversampledSamples; ++n) {
+        const float interstageOutput = oversampledBuffer[0][n];
+        const float squish = squishIntensity.getNextValue(0);
+        const float maxGainReductionDb = squishMaxGainReductionDb.getNextValue(0);
+        const float gainReductionDb =
+            std::min(maxGainReductionDb, -compressionBuffer[0][n] * squish);
+
+        const float biasMemory = biasDemandBuffer[0][n];
         const float maxBiasMemory = biasMemoryMax.getNextValue(0);
         const float dynamicBias = -maxBiasMemory * squish * biasMemory;
 
-        const float sagDemand =
-            std::clamp((envelopeDb - SUPPLY_SAG_START_DB) / SUPPLY_SAG_RANGE_DB, 0.0f, 1.0f);
-        supplySag = followEnvelope(supplySag, sagDemand, sagAttackCoefficient, sagReleaseCoefficient);
+        const float supplySag = supplySagDemandBuffer[0][n];
         const float maxSupplySagDb = supplySagMaxDb.getNextValue(0);
         const float headroomReductionDb = maxSupplySagDb * squish * supplySag;
         const float compressionGain = utils::dB2Mag(-gainReductionDb);
@@ -228,14 +251,14 @@ void HexaBass::processBlock(const float* input, float* output, size_t numSamples
     }
 
     // Downsample
-    oversampler.downsample(oversampledBuffer.readPtrs(), outputs, numSamples);
+    oversampler.downsample(oversampledBuffer.readPtrs(), mono(output), numSamples);
 
-    const float* cabinetInput[] = {output};
-    cabinetFilter.processBlock(cabinetInput, outputs, numSamples);
+    const float* cabinetInput = output;
+    cabinetFilter.processBlock(mono(cabinetInput), mono(output), numSamples);
 
     // Post-filter processing
     for (size_t n = 0; n < numSamples; ++n) {
-        outputs[0][n] = (outputs[0][n] + lowBandBuffer[0][n]) * level.getNextValue(0);
+        output[n] = (output[n] + lowBandBuffer[0][n]) * level.getNextValue(0);
     }
 }
 
@@ -250,12 +273,13 @@ void HexaBass::setDrive(float drivePercent, bool skipSmoothing) {
         utils::dB2Mag(-combinedDriveDb * DRIVE_COMPENSATION_MODIFIER), skipSmoothing);
 }
 
-void HexaBass::setBite(float biteValue, bool) {
+void HexaBass::setBite(float biteValue, bool skipSmoothing) {
     bitePercent = std::clamp(biteValue, 0.0f, 100.0f);
     if (sampleRate <= 0.0f)
         return;
-    updateInterstageBiteFilter(bitePercent, midBoostFrequencyHz);
-    updateCabinetFilter(cabinetColorPercent, cabinetResonancePercent, bitePercent, midBoostFrequencyHz);
+    updateInterstageBiteFilter(bitePercent, midBoostFrequencyHz, skipSmoothing);
+    updateCabinetFilter(
+        cabinetColorPercent, cabinetResonancePercent, bitePercent, midBoostFrequencyHz, skipSmoothing);
 }
 
 void HexaBass::setSquish(float squishPercent, bool skipSmoothing) {
@@ -285,12 +309,13 @@ void HexaBass::setLevel(float gainPercent, bool skipSmoothing) {
     level.setTarget(t * t, skipSmoothing);
 }
 
-void HexaBass::setMidBoostFrequency(float hertz, bool) {
+void HexaBass::setMidBoostFrequency(float hertz, bool skipSmoothing) {
     midBoostFrequencyHz = std::max(hertz, 1.0e-3f);
     if (sampleRate <= 0.0f)
         return;
-    updateInterstageBiteFilter(bitePercent, midBoostFrequencyHz);
-    updateCabinetFilter(cabinetColorPercent, cabinetResonancePercent, bitePercent, midBoostFrequencyHz);
+    updateInterstageBiteFilter(bitePercent, midBoostFrequencyHz, skipSmoothing);
+    updateCabinetFilter(
+        cabinetColorPercent, cabinetResonancePercent, bitePercent, midBoostFrequencyHz, skipSmoothing);
 }
 
 void HexaBass::setLowBandMakeup(float decibels, bool skipSmoothing) {
@@ -313,16 +338,18 @@ void HexaBass::setPowerAmpShape(float shape, bool skipSmoothing) {
     powerAmpShape.setTarget(shape, skipSmoothing);
 }
 
-void HexaBass::setColor(float colorValue, bool) {
+void HexaBass::setColor(float colorValue, bool skipSmoothing) {
     cabinetColorPercent = std::clamp(colorValue, 0.0f, 100.0f);
     if (sampleRate > 0.0f)
-        updateCabinetFilter(cabinetColorPercent, cabinetResonancePercent, bitePercent, midBoostFrequencyHz);
+        updateCabinetFilter(
+            cabinetColorPercent, cabinetResonancePercent, bitePercent, midBoostFrequencyHz, skipSmoothing);
 }
 
-void HexaBass::setResonance(float resonanceValue, bool) {
+void HexaBass::setResonance(float resonanceValue, bool skipSmoothing) {
     cabinetResonancePercent = std::clamp(resonanceValue, 0.0f, 100.0f);
     if (sampleRate > 0.0f)
-        updateCabinetFilter(cabinetColorPercent, cabinetResonancePercent, bitePercent, midBoostFrequencyHz);
+        updateCabinetFilter(
+            cabinetColorPercent, cabinetResonancePercent, bitePercent, midBoostFrequencyHz, skipSmoothing);
 }
 
 void HexaBass::setTiltFrequency(float hertz, bool) {
@@ -330,17 +357,18 @@ void HexaBass::setTiltFrequency(float hertz, bool) {
         xover.setFrequency(Frequency<float>::Hertz(std::max(hertz, 1.0e-3f)));
 }
 
-void HexaBass::updateInterstageBiteFilter(float bitePercent, float hertz) {
+void HexaBass::updateInterstageBiteFilter(float bitePercent, float hertz, bool skipSmoothing) {
     const float t = std::clamp(bitePercent * 0.01f, 0.0f, 1.0f);
     const float biteDb = MID_BOOST_MIN_DB + (MID_BOOST_MAX_DB - MID_BOOST_MIN_DB) * t;
-    interstageFilter.section(1).setFrequency(Frequency<float>::Hertz(hertz));
-    interstageFilter.section(1).setGain(Gain<float>::Decibels(biteDb));
+    interstageFilter.section(1).setFrequency(Frequency<float>::Hertz(hertz), skipSmoothing);
+    interstageFilter.section(1).setGain(Gain<float>::Decibels(biteDb), skipSmoothing);
 }
 
 void HexaBass::updateCabinetFilter(float colorPercent,
                                    float resonancePercent,
                                    float bitePercent,
-                                   float biteFrequency) {
+                                   float biteFrequency,
+                                   bool skipSmoothing) {
     const float t = std::clamp(colorPercent * 0.01f, 0.0f, 1.0f);
     const float resonance = std::clamp(resonancePercent * 0.01f, 0.0f, 1.0f);
     const auto lerp = [t](float a, float b) { return a + t * (b - a); };
@@ -349,25 +377,26 @@ void HexaBass::updateCabinetFilter(float colorPercent,
     const float highpassHz = geometric(color_data::highpassFrequencyHz[0], color_data::highpassFrequencyHz[1]);
     for (size_t i = 0; i < color_data::numPeaks; ++i) {
         const auto& p = color_data::peaks[i];
-        cabinetFilter.section(i).setGain(Gain<float>::Decibels(lerp(p[0], p[1]) * resonance));
-        cabinetFilter.section(i).setFrequency(Frequency<float>::Hertz(geometric(p[2], p[3])));
-        cabinetFilter.section(i).setQ(geometric(p[4], p[5]));
+        cabinetFilter.section(i).setGain(Gain<float>::Decibels(lerp(p[0], p[1]) * resonance), skipSmoothing);
+        cabinetFilter.section(i).setFrequency(Frequency<float>::Hertz(geometric(p[2], p[3])), skipSmoothing);
+        cabinetFilter.section(i).setQ(geometric(p[4], p[5]), skipSmoothing);
     }
 
     constexpr size_t highpassSection = color_data::numPeaks;
     constexpr size_t firstShelfSection = highpassSection + 1;
-    cabinetFilter.section(highpassSection).setFrequency(Frequency<float>::Hertz(highpassHz));
+    cabinetFilter.section(highpassSection).setFrequency(Frequency<float>::Hertz(highpassHz), skipSmoothing);
     const float shelfFrequency = geometric(color_data::shelfFrequencyHz[0], color_data::shelfFrequencyHz[1]);
     const float shelfGain = lerp(color_data::shelfGainDb[0], color_data::shelfGainDb[1]);
     for (size_t i = firstShelfSection; i < firstShelfSection + 2; ++i) {
-        cabinetFilter.section(i).setFrequency(Frequency<float>::Hertz(shelfFrequency));
-        cabinetFilter.section(i).setGain(Gain<float>::Decibels(shelfGain * 0.5f));
+        cabinetFilter.section(i).setFrequency(Frequency<float>::Hertz(shelfFrequency), skipSmoothing);
+        cabinetFilter.section(i).setGain(Gain<float>::Decibels(shelfGain * 0.5f), skipSmoothing);
     }
     const float biteT = std::clamp(bitePercent * 0.01f, 0.0f, 1.0f);
     const float biteDb = MID_BOOST_MIN_DB + (MID_BOOST_MAX_DB - MID_BOOST_MIN_DB) * biteT;
-    cabinetFilter.section(color_data::numPeaks + 3).setFrequency(Frequency<float>::Hertz(biteFrequency));
     cabinetFilter.section(color_data::numPeaks + 3)
-        .setGain(Gain<float>::Decibels(-biteDb * FOCUS_COMPENSATION_MODIFIER));
+        .setFrequency(Frequency<float>::Hertz(biteFrequency), skipSmoothing);
+    cabinetFilter.section(color_data::numPeaks + 3)
+        .setGain(Gain<float>::Decibels(-biteDb * FOCUS_COMPENSATION_MODIFIER), skipSmoothing);
 }
 
 void HexaBass::setTilt(float tiltPercent, bool skipSmoothing) {

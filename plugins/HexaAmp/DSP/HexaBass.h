@@ -7,6 +7,8 @@
 #include <jonssonic/core/common/dsp_param.h>
 #include <jonssonic/core/common/quantities.h>
 #include <jonssonic/core/delays/delay_line.h>
+#include <jonssonic/core/dynamics/envelope_follower.h>
+#include <jonssonic/core/dynamics/gain_computer.h>
 #include <jonssonic/core/filters/biquad_filter.h>
 #include <jonssonic/core/nonlinear/wave_shaper.h>
 #include <jonssonic/core/oversampling/oversampler.h>
@@ -30,6 +32,7 @@ class HexaBass {
     // GENERAL
     static constexpr size_t OVERSAMPLING_FACTOR = 8;
     static constexpr float PARAM_SMOOTH_TIME_MS = 50.0;
+    static constexpr float CONTROL_RATE_HZ = 1000.0f;
 
     // INTERSTAGE FILTER
 
@@ -48,14 +51,14 @@ class HexaBass {
     static constexpr float LOW_BAND_COMPRESSOR_RELEASE_MS = 250.0f;
     static constexpr float LOW_BAND_BASE_BOOST_DB = 12.0f;
 
-    static constexpr float PRE_AMP_SHAPE = 1.0f;
+    static constexpr float PRE_AMP_SHAPE = 1.5f;
 
     static constexpr float PRE_AMP_DRIVE_MAX_DB = 12.0f;
     static constexpr float POWER_AMP_DRIVE_MAX_DB = 20.0f;
     static constexpr float PRE_AMP_DRIVE_CURVE = 1.5f;
     static constexpr float POWER_AMP_DRIVE_CURVE = 1.35f;
     static constexpr float DRIVE_COMPENSATION_MODIFIER = 0.5f;
-    static constexpr float FOCUS_COMPENSATION_MODIFIER = 0.7f;
+    static constexpr float FOCUS_COMPENSATION_MODIFIER = 0.3f;
 
     // Dynamics
     static constexpr float SQUISH_COMPRESSION_RATIO = 3.0f;
@@ -180,27 +183,14 @@ class HexaBass {
     size_t getLatencySamples() const { return oversampler.getLatencySamples(); }
 
   private:
-    void updateInterstageBiteFilter(float bitePercent, float hertz);
-    void updateCabinetFilter(float colorPercent, float resonancePercent, float bitePercent, float biteFrequency);
-
-    static float followEnvelope(float current, float target, float attackCoefficient, float releaseCoefficient) {
-        const float coefficient = target > current ? attackCoefficient : releaseCoefficient;
-        return current + coefficient * (target - current);
-    }
+    void updateInterstageBiteFilter(float bitePercent, float hertz, bool skipSmoothing = false);
+    void updateCabinetFilter(
+        float colorPercent, float resonancePercent, float bitePercent, float biteFrequency, bool skipSmoothing = false);
 
     // GLOBAL PARAMETERS
     float sampleRate = 0.0f;
     float squishAmount = 0.0f;
     float lowBandMakeupDb = 0.0f;
-    float compressionEnvelope = 0.0f;
-    float biasMemory = 0.0f;
-    float supplySag = 0.0f;
-    float compressionAttackCoefficient = 0.0f;
-    float compressionReleaseCoefficient = 0.0f;
-    float biasAttackCoefficient = 0.0f;
-    float biasReleaseCoefficient = 0.0f;
-    float sagAttackCoefficient = 0.0f;
-    float sagReleaseCoefficient = 0.0f;
     float bitePercent = 50.0f;
     float midBoostFrequencyHz = MID_BOOST_FREQUENCY_HZ;
     float cabinetColorPercent = 50.0f;
@@ -209,6 +199,9 @@ class HexaBass {
     // OVERSAMPLED BUFFER
     AudioBuffer<float> lowBandBuffer;
     AudioBuffer<float> oversampledBuffer;
+    AudioBuffer<float> compressionBuffer;
+    AudioBuffer<float> biasDemandBuffer;
+    AudioBuffer<float> supplySagDemandBuffer;
 
     // PARAMS
     DspParam<float> preAmpDrive;
@@ -226,6 +219,11 @@ class HexaBass {
     DspParam<float> lowBandGain;
     DspParam<float> lowBandMakeupGain;
     DspParam<float> highBandGain;
+
+    EnvelopeFollower<float, EnvelopeType::Peak> compressionFollower;
+    EnvelopeFollower<float, EnvelopeType::Peak> biasMemoryFollower;
+    EnvelopeFollower<float, EnvelopeType::Peak> supplySagFollower;
+    GainComputer<float, CompressorPolicy<float>> compressionGainComputer;
 
     // FILTERS
     models::LinkwitzRileyCrossover<float, 4> xover;
