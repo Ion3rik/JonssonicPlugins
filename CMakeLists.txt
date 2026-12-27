@@ -47,8 +47,8 @@ if (WIN32)
 endif()
 
 # Linux specific settings
-if (LINUX)
-    set(linux_defines JUCE_USE_CURL=0 JUCE_JACK=1)
+if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(linux_defines JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0 JUCE_JACK=1)
 endif()
 
 # Variables for vendor information
@@ -293,15 +293,16 @@ function(add_plugin target)
     endif()
     
     if(TARGET ${target}_VST3)
-        if(WIN32)
-            # On Windows, VST3 is in the artefacts directory
+        if(NOT APPLE)
+            # On Windows and Linux, VST3 is in the artefacts directory.
+            set(_vst3_artefact_dir "${CMAKE_BINARY_DIR}/plugins/${target}/${target}_artefacts/$<CONFIG>/VST3/${AP_PROD_NAME}.vst3")
             add_custom_command(TARGET ${target}_VST3 POST_BUILD
                 COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/release-staging/VST3"
-                COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_BINARY_DIR}/plugins/${target}/${target}_artefacts/$<CONFIG>/VST3/${AP_PROD_NAME}.vst3" "${CMAKE_BINARY_DIR}/release-staging/VST3/${AP_PROD_NAME}.vst3"
+                COMMAND ${CMAKE_COMMAND} -E copy_directory "${_vst3_artefact_dir}" "${CMAKE_BINARY_DIR}/release-staging/VST3/${AP_PROD_NAME}.vst3"
                 COMMENT "Staging ${AP_PROD_NAME}.vst3 for release"
                 VERBATIM)
         else()
-            # On macOS/Linux, use TARGET_BUNDLE_DIR
+            # On macOS, use the bundle directory.
             add_custom_command(TARGET ${target}_VST3 POST_BUILD
                 COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/release-staging/VST3"
                 COMMAND ${CMAKE_COMMAND} -E copy_directory "$<TARGET_BUNDLE_DIR:${target}_VST3>" "${CMAKE_BINARY_DIR}/release-staging/VST3/${AP_PROD_NAME}.vst3"

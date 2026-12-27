@@ -55,6 +55,10 @@ target_compile_features(JonssonicFramework
         cxx_std_17
 )
 
+if(linux_defines)
+    target_compile_definitions(JonssonicFramework PUBLIC ${linux_defines})
+endif()
+
 # Platform-specific settings
 if(APPLE)
     target_link_options(JonssonicFramework PRIVATE "-Wl,-ld_classic")

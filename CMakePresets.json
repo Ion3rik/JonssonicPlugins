@@ -2,8 +2,8 @@
   "version": 3,
   "configurePresets": [
     {
-      "name": "mac-fetch-dsp-debug",
-      "displayName": "[MAC] Fetch DSP - Debug",
+      "name": "fetch-dsp-debug",
+      "displayName": "[MAC/LINUX] Fetch DSP - Debug",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/fetch-debug",
       "cacheVariables": {
@@ -12,8 +12,8 @@
       }
     },
     {
-      "name": "mac-fetch-dsp-release",
-      "displayName": "[MAC] Fetch DSP - Release",
+      "name": "fetch-dsp-release",
+      "displayName": "[MAC/LINUX] Fetch DSP - Release",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/fetch-release",
       "cacheVariables": {
@@ -25,8 +25,8 @@
       }
     },
     {
-      "name": "mac-local-dsp-debug",
-      "displayName": "[MAC] Local DSP - Debug",
+      "name": "local-dsp-debug",
+      "displayName": "[MAC/LINUX] Local DSP - Debug",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/local-debug",
       "cacheVariables": {
@@ -35,8 +35,8 @@
       }
     },
     {
-      "name": "mac-local-dsp-release",
-      "displayName": "[MAC] Local DSP - Release",
+      "name": "local-dsp-release",
+      "displayName": "[MAC/LINUX] Local DSP - Release",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/local-release",
       "cacheVariables": {
@@ -91,19 +91,19 @@
   "buildPresets": [
     {
       "name": "mac-build-fetch-debug",
-      "configurePreset": "mac-fetch-dsp-debug"
+      "configurePreset": "fetch-dsp-debug"
     },
     {
       "name": "mac-build-fetch-release",
-      "configurePreset": "mac-fetch-dsp-release"
+      "configurePreset": "fetch-dsp-release"
     },
     {
       "name": "mac-build-local-debug",
-      "configurePreset": "mac-local-dsp-debug"
+      "configurePreset": "local-dsp-debug"
     },
     {
       "name": "mac-build-local-release",
-      "configurePreset": "mac-local-dsp-release"
+      "configurePreset": "local-dsp-release"
     },
   {
     "name": "win-build-fetch-debug",
