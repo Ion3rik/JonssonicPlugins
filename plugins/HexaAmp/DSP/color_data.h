@@ -18,7 +18,6 @@ inline constexpr float peaks[8][6] = {
     {-7.870946f, -14.610344f, 7092.799368f, 7217.482718f, 4.181211f, 2.833438f},
 };
 
-
 inline constexpr float highpassFrequencyHz[2] = {52.681480f, 131.826991f};
 inline constexpr float highpassQ = 0.7071067812f;
 inline constexpr float shelfFrequencyHz[2] = {5746.987592f, 10850.262937f};
@@ -28,3 +27,18 @@ inline constexpr float lowpassFrequencyHz[2] = {17066.778091f, 19175.354557f};
 inline constexpr float lowpassQ[2] = {0.5411961001f, 1.3065629649f};
 
 } // namespace jnsc::hexa_guitar::color_data
+
+namespace jnsc::hexa_bass::color_data
+
+{
+inline constexpr float highpassFrequencyHz[2] = {80.0f, 30.0f};
+inline constexpr float highpassQ = 0.7071067812f;
+
+inline constexpr float lowMidFrequencyHz[2] = {150.0f, 300.0f};
+inline constexpr float lowMidGainDb[2] = {3.0f, -3.0f};
+inline constexpr float lowMidQ = 0.7f;
+
+inline constexpr float lowpassFrequencyHz[2] = {4000.0f, 8000.0f};
+inline constexpr float lowpassQ = 0.7071067812f;
+
+} // namespace jnsc::hexa_bass::color_data

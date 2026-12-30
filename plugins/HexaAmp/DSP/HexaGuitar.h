@@ -1,76 +1,72 @@
-// Jonssonic H E X A - A M P
-// Abstract amp-simulation processor for the HexaGuitar plugin.
+// Jonssonic, 2026
+// Guitar amp processing class for the HEXA-AMP plugin
 // SPDX-License-Identifier: MIT
 
 #pragma once
 #include <jonssonic/core/common/audio_buffer.h>
 #include <jonssonic/core/common/dsp_param.h>
 #include <jonssonic/core/common/quantities.h>
-#include <jonssonic/core/dynamics/envelope_follower.h>
 #include <jonssonic/core/dynamics/gain_computer.h>
+#include <jonssonic/core/dynamics/envelope_follower.h>
 #include <jonssonic/core/filters/biquad_filter.h>
 #include <jonssonic/core/nonlinear/wave_shaper.h>
 #include <jonssonic/core/oversampling/oversampler.h>
-#include <jonssonic/utils/buffer_utils.h>
 #include <jonssonic/utils/math_utils.h>
 namespace jnsc::hexa_guitar {
 /**
  * @brief Abstract Amp-simulation processor for the HexaGuitar plugin.
  */
 class HexaGuitar {
-    /**
-     * @brief Tunable constants for the HexaGuitar.
-     * @param OVERSAMPLING_FACTOR Oversampling factor for waveshaping.
-     * @param PARAM_SMOOTH_TIME_MS Smoothing time for parameter changes in milliseconds.
-     * @param SHAPE_MIN Minimum shape parameter value (soft clipping).
-     * @param SHAPE_MAX Maximum shape parameter value (hard clipping).
-     * @param HIGH_PASS_CUTOFF_HZ Cutoff frequency for highpass filters.
-     */
-
     // GENERAL
     static constexpr size_t OVERSAMPLING_FACTOR = 8;
     static constexpr float PARAM_SMOOTH_TIME_MS = 50.0;
+    static constexpr float CONTROL_RATE_HZ = 1000.0;
 
     // PRE FILTER
     static constexpr float PRE_HIGH_PASS_CUTOFF_HZ = 50.0;
 
-    static constexpr float PRE_TILT_FREQUENCY_HZ = 800.0;
-    static constexpr float PRE_TILT_MIN_DB = -9.0;
-    static constexpr float PRE_TILT_MAX_DB = 9.0;
-    static constexpr float PRE_TILT_Q = 0.3;
+    static constexpr float TILT_FREQUENCY_HZ = 800.0;
+    static constexpr float TILT_MIN_DB = -9.0;
+    static constexpr float TILT_MAX_DB = 9.0;
+    static constexpr float TILT_Q = 0.3;
 
     // INTERSTAGE FILTER
 
     static constexpr float INTERSTAGE_HIGHPASS_CUTOFF_HZ = 50.0f;
     static constexpr float INTERSTAGE_HIGHPASS_Q = 0.7071068f;
-    static constexpr float INTERSTAGE_LOWPASS_CUTOFF_HZ = 15000.0f;
+    static constexpr float INTERSTAGE_LOWPASS_CUTOFF_HZ = 10000.0f;
     static constexpr float INTERSTAGE_LOWPASS_Q = 0.7071068f;
 
-    static constexpr float MID_BOOST_FREQUENCY_HZ = 900.0;
     static constexpr float MID_BOOST_Q = 0.7;
-    static constexpr float MID_BOOST_MIN_DB = -16.0;
     static constexpr float MID_BOOST_MAX_DB = 16.0;
 
-    static constexpr float PRE_AMP_GAIN_LIN = 1.5;
-    static constexpr float PRE_AMP_BIAS = 0.2;
-    static constexpr float PRE_AMP_SHAPE = 2.0;
+    static constexpr float PRE_AMP_SHAPE = 1.0;
 
-    static constexpr float DRIVE_MIN_DB = 0.0;
-    static constexpr float DRIVE_MAX_DB = 32.0;
+    static constexpr float PRE_AMP_DRIVE_MAX_DB = 12.0f;
+    static constexpr float POWER_AMP_DRIVE_MAX_DB = 20.0f;
+    static constexpr float PRE_AMP_DRIVE_CURVE = 1.5f;
+    static constexpr float POWER_AMP_DRIVE_CURVE = 1.35f;
+    static constexpr float DRIVE_COMPENSATION_MODIFIER = 0.5f;
+    static constexpr float FOCUS_COMPENSATION_MODIFIER = 0.7f;
 
-    static constexpr float POWER_AMP_SHAPE_MIN = 2.0f;
-    static constexpr float POWER_AMP_SHAPE_MAX = 20.0f;
-    static constexpr float POWER_AMP_SHAPE_DEFAULT = 6.0f;
     // Dynamics
-    static constexpr float PRE_AMP_COMPRESSOR_ATTACK_MS = 5.0f;
-    static constexpr float PRE_AMP_COMPRESSOR_RELEASE_MS = 120.0f;
-    static constexpr float SQUISH_THRESHOLD_MIN_DB = -32.0f;
-    static constexpr float SQUISH_THRESHOLD_MAX_DB = -8.0f;
-    static constexpr float SQUISH_RATIO = 4.0f;
-    static constexpr float SQUISH_KNEE_DB = 6.0f;
-    static constexpr float MAKEUP_DEFAULT_DB = 18.0f;
-    static constexpr float POWER_AMP_COMPRESSOR_ATTACK_MS = 20.0f;
-    static constexpr float POWER_AMP_COMPRESSOR_RELEASE_MS = 250.0f;
+    static constexpr float SQUISH_COMPRESSION_RATIO = 3.0f;
+    static constexpr float SQUISH_COMPRESSION_THRESHOLD_DB = -18.0f;
+    static constexpr float SQUISH_COMPRESSION_KNEE_DB = 8.0f;
+    static constexpr float SQUISH_MAX_GAIN_REDUCTION_DB = 10.0f;
+    static constexpr float SQUISH_FIXED_MAKEUP_MODIFIER = 0.4f;
+    static constexpr float SQUISH_GAIN_ATTACK_MS = 12.0f;
+    static constexpr float SQUISH_GAIN_RELEASE_MS = 250.0f;
+    static constexpr float BIAS_MEMORY_START_DB = -28.0f;
+    static constexpr float BIAS_MEMORY_RANGE_DB = 20.0f;
+    static constexpr float BIAS_MEMORY_MAX = 0.15f;
+    static constexpr float BIAS_MEMORY_ATTACK_MS = 25.0f;
+    static constexpr float BIAS_MEMORY_RELEASE_MS = 650.0f;
+    static constexpr float SUPPLY_SAG_START_DB = -32.0f;
+    static constexpr float SUPPLY_SAG_RANGE_DB = 20.0f;
+    static constexpr float SUPPLY_SAG_MAX_DB = 3.5f;
+    static constexpr float SUPPLY_SAG_ATTACK_MS = 50.0f;
+    static constexpr float SUPPLY_SAG_RELEASE_MS = 800.0f;
 
   public:
     /// Default constructor.
@@ -124,18 +120,18 @@ class HexaGuitar {
     /**
      * @brief Set bite amount in percent.
      * @param bitePercent Bite amount in percent.
-     * @param skipSmoothing If true, skip smoothing and set immediately.
      */
-    void setBite(float bitePercent, bool skipSmoothing = false);
+    void setBite(float bitePercent, bool = false);
 
     /**
-     * @brief Set squish amount in percent.
-     * @param squishPercent Compression amount from 0 to 100 percent.
+     * @brief Set integrated dynamic response in percent.
+     * @param squishPercent Dynamic response amount from 0 to 100 percent.
      * @param skipSmoothing If true, skip smoothing and set immediately.
      */
     void setSquish(float squishPercent, bool skipSmoothing = false);
-    void setPreAmpCompressorThresholdMin(float decibels, bool skipSmoothing = false);
-    void setPreAmpCompressorThresholdMax(float decibels, bool skipSmoothing = false);
+    void setSquishMaxGainReduction(float decibels, bool skipSmoothing = false);
+    void setBiasMemoryMax(float bias, bool skipSmoothing = false);
+    void setSupplySagMax(float decibels, bool skipSmoothing = false);
 
     /**
      * @brief Set output level in percent using a squared linear-gain mapping.
@@ -147,25 +143,20 @@ class HexaGuitar {
     /**
      * @brief Set color amount in percent.
      * @param colorPercent Color amount in percent.
-     * @param skipSmoothing If true, skip smoothing and set immediately.
      */
     void setColor(float colorPercent, bool skipSmoothing = false);
-    void setPreAmpCompressorAttack(float milliseconds, bool skipSmoothing = false);
-    void setPreAmpCompressorRelease(float milliseconds, bool skipSmoothing = false);
-    void setPowerAmpCompressorAttack(float milliseconds, bool skipSmoothing = false);
-    void setPowerAmpCompressorRelease(float milliseconds, bool skipSmoothing = false);
+    void setResonance(float resonancePercent, bool skipSmoothing = false);
     void setMidBoostFrequency(float hertz, bool skipSmoothing = false);
-    void setPowerAmpCompressorThresholdMin(float decibels, bool skipSmoothing = false);
-    void setPowerAmpCompressorThresholdMax(float decibels, bool skipSmoothing = false);
-    void setMakeup(float decibels, bool skipSmoothing = false);
     void setPowerAmpShape(float shape, bool skipSmoothing = false);
+    void setPreAmpBias(float bias, bool skipSmoothing = false);
+    void setPowerAmpBias(float bias, bool skipSmoothing = false);
 
     /**
      * @brief Set tilt amount in percent. (0 = darkest, 100 = brightest)
-     * @param tilPercent Tilt amount in percent.
-     * @param skipSmoothing If true, skip smoothing and set immediately.
+     * @param tiltPercent Tilt amount in percent.
      */
     void setTilt(float tiltPercent, bool skipSmoothing = false);
+    void setTiltFrequency(float hertz, bool skipSmoothing = false);
 
     /// Get number of channels.
     size_t getNumChannels() const { return 1; }
@@ -177,37 +168,48 @@ class HexaGuitar {
     size_t getLatencySamples() const { return oversampler.getLatencySamples(); }
 
   private:
-    void updateDynamicsThresholds(bool skipSmoothing);
+    void updateInterstageBiteFilter(float bitePercent, float hertz, bool skipSmoothing = false);
+    void updateCabinetColorFilter(float colorPercent, float resonancePercent, bool skipSmoothing = false);
+    void updateCabinetBiteFilter(float bitePercent, float hertz, bool skipSmoothing = false);
+    void updatePreTiltFilter(float tiltPercent, float hertz, bool skipSmoothing = false);
 
     // GLOBAL PARAMETERS
     float sampleRate = 0.0f;
-    float squishAmount = 0.0f;
-    float previousPowerAmpOutput = 0.0f;
-    float preAmpCompressorThresholdMinDb = SQUISH_THRESHOLD_MIN_DB;
-    float preAmpCompressorThresholdMaxDb = SQUISH_THRESHOLD_MAX_DB;
-    float powerAmpCompressorThresholdMinDb = SQUISH_THRESHOLD_MIN_DB;
-    float powerAmpCompressorThresholdMaxDb = SQUISH_THRESHOLD_MAX_DB;
-    float makeupDb = MAKEUP_DEFAULT_DB;
+    float bitePercent = 0.0f;
+    float midBoostFrequencyHz = 600.0f;
+    float cabinetColorPercent = 50.0f;
+    float cabinetResonancePercent = 100.0f;
+    float cabinetTiltPercent = 50.0f;
+    float cabinetTiltFrequencyHz = TILT_FREQUENCY_HZ;
 
     // OVERSAMPLED BUFFER
     AudioBuffer<float> oversampledBuffer;
+    AudioBuffer<float> compressionBuffer;
+    AudioBuffer<float> biasDemandBuffer;
+    AudioBuffer<float> supplySagDemandBuffer;
 
     // PARAMS
+    DspParam<float> preAmpDrive;
     DspParam<float> drive;
     DspParam<float> level;
-    DspParam<float> makeupGain;
     DspParam<float> powerAmpShape;
+    DspParam<float> preAmpBias;
+    DspParam<float> powerAmpBias;
+    DspParam<float> squishIntensity;
+    DspParam<float> squishMaxGainReductionDb;
+    DspParam<float> biasMemoryMax;
+    DspParam<float> supplySagMaxDb;
+
+    EnvelopeFollower<float, EnvelopeType::Peak> compressionFollower;
+    EnvelopeFollower<float, EnvelopeType::Peak> biasMemoryFollower;
+    EnvelopeFollower<float, EnvelopeType::Peak> supplySagFollower;
+    GainComputer<float, CompressorPolicy<float>> compressionGainComputer;
+    DspParam<float> driveCompensation;
 
     // FILTERS
     BiquadFilter<float> preFilter;
     BiquadFilter<float> interstageFilter;
     BiquadFilter<float> cabinetFilter;
-
-    // DYNAMICS
-    EnvelopeFollower<float, EnvelopeType::Peak> preAmpCompressorEnvelopeFollower;
-    GainComputer<float, CompressorPolicy<float>> preAmpCompressorGainComputer;
-    EnvelopeFollower<float, EnvelopeType::RMS> powerAmpCompressorEnvelopeFollower;
-    GainComputer<float, CompressorPolicy<float>> powerAmpCompressorGainComputer;
 
     // NON-LINEAR PROCESSING
     Oversampler<float, OVERSAMPLING_FACTOR> oversampler;

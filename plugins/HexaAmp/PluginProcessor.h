@@ -1,20 +1,20 @@
 #pragma once
 
-#include "Params.h"
+#include "DSP/HexaBass.h"
 #include "DSP/HexaGuitar.h"
+#include "Params.h"
 #include <MinimalJuceHeader.h>
 #include <parameters/ParameterManager.h>
 
-class HexaGuitarAudioProcessor : public juce::AudioProcessor {
+class HexaAmpAudioProcessor : public juce::AudioProcessor {
   public:
-    HexaGuitarAudioProcessor();
-    ~HexaGuitarAudioProcessor() override;
+    HexaAmpAudioProcessor();
+    ~HexaAmpAudioProcessor() override;
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
     void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     void releaseResources() override;
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
-    juce::AudioProcessorParameter* getBypassParameter() const override { return bypassParameter; }
 
     void getStateInformation(juce::MemoryBlock& destData) override;
     void setStateInformation(const void* data, int sizeInBytes) override;
@@ -39,12 +39,12 @@ class HexaGuitarAudioProcessor : public juce::AudioProcessor {
 
   private:
     // DSP objects and buffers
-    jnsc::hexa_guitar::HexaGuitar hexaGuitar; // Amp effect processor
+    jnsc::hexa_guitar::HexaGuitar hexaGuitar;
+    jnsc::hexa_bass::HexaBass hexaBass;
     bool effectPrepared = false;
+    bool bassMode = false;
 
     // Parameter manager
-    jnsc::juce_interface::ParameterManager<HexaGuitarParams::ID> parameterManager;
-    juce::RangedAudioParameter* bypassParameter = nullptr;
-    bool bypassed = false;
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(HexaGuitarAudioProcessor)
+    jnsc::juce_interface::ParameterManager<HexaAmpParams::ID> parameterManager;
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(HexaAmpAudioProcessor)
 };
