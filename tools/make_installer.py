@@ -27,7 +27,7 @@ def run(*args):
 
 def main():
     plugins = {}
-    for cmake in sorted((ROOT / "plugins").glob("*/CMakeLists.txt")):
+    for cmake in sorted((ROOT / "plugins").rglob("CMakeLists.txt")):
         if cmake.parent.name.startswith(("_", ".")):
             continue
         match = re.search(r"add_plugin\(\s*([\w-]+)", cmake.read_text())

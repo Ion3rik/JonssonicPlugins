@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include "FontHelper.h"
 #include <juce_core/juce_core.h>
 #include <juce_graphics/juce_graphics.h>
 
@@ -38,6 +39,8 @@ struct ControlPanelConfig {
     int panelMarginBottom;
     /** Show value boxes below sliders. */
     bool showValueBoxes;
+    /** Number of decimal places shown in float slider value boxes. */
+    int valueDecimalPlaces;
     /** Height of each control (slider, combo, button) in pixels. */
     int controlHeight;
     /** Height of parameter labels in pixels. */
@@ -47,6 +50,8 @@ struct ControlPanelConfig {
 
     /** Plugin version displayed in the panel. */
     juce::String version;
+    /** Margin around the version text in pixels. */
+    int versionMargin;
 
     /** Main title text for the panel. */
     juce::String title;
@@ -104,14 +109,17 @@ struct ControlPanelConfig {
      */
     ControlPanelConfig()
         : columns(3), panelMarginLeft(0), panelMarginRight(0), panelMarginTop(0), panelMarginBottom(0),
-          showValueBoxes(true), controlHeight(80), labelHeight(15), spacing(0), title("JONSSONIC"), titleHeight(40),
-          subtitle("PLUGIN"), subtitleHeight(20), titleVerticalPlacement(VerticalPlacement::Top),
+          showValueBoxes(true), valueDecimalPlaces(1), controlHeight(80),
+          labelHeight(static_cast<int>(FontHelper::small)), spacing(5),
+          versionMargin(15),
+          title("J O N S S O N I C"), titleHeight(static_cast<int>(FontHelper::large)), subtitle("PLUGIN"),
+          subtitleHeight(static_cast<int>(FontHelper::medium)), titleVerticalPlacement(VerticalPlacement::Top),
           titleHorizontalPlacement(HorizontalPlacement::Left), subtitleVerticalPlacement(VerticalPlacement::Bottom),
-          subtitleHorizontalPlacement(HorizontalPlacement::Right), titleMarginX(60), titleMarginY(15),
-          subtitleMarginX(30), subtitleMarginY(15), logoVerticalPlacement(VerticalPlacement::Top),
-          logoHorizontalPlacement(HorizontalPlacement::Left), logoMarginX(15), logoMarginY(15), logoHeight(40),
+          subtitleHorizontalPlacement(HorizontalPlacement::Right), titleMarginX(70), titleMarginY(15),
+          subtitleMarginX(15), subtitleMarginY(15), logoVerticalPlacement(VerticalPlacement::Top),
+          logoHorizontalPlacement(HorizontalPlacement::Left), logoMarginX(15), logoMarginY(15), logoHeight(static_cast<int>(FontHelper::large)),
           backgroundColor(juce::Colours::transparentBlack), gradientBaseColour(juce::Colours::darkgrey),
-          fontName("Avenir"), fontStyle(juce::Font::plain) {}
+          fontName(), fontStyle(juce::Font::plain) {}
 };
 
 } // namespace jnsc::juce_interface

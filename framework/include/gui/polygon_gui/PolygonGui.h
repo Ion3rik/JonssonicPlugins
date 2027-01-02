@@ -5,6 +5,7 @@
 #pragma once
 
 #include "PolygonPanel.h"
+#include "../FontHelper.h"
 #include <stdexcept>
 #include <utils/ResourceUtils.h>
 
@@ -74,7 +75,7 @@ class PolygonGui : public juce::Component {
         selectorAttachment->sendInitialUpdate();
 
         versionLabel.setText(this->versionText, juce::dontSendNotification);
-        versionLabel.setFont(PolygonFonts::font(12.0f));
+        versionLabel.setFont(FontHelper::font(FontHelper::tiny));
         versionLabel.setJustificationType(juce::Justification::centredRight);
         versionLabel.setInterceptsMouseClicks(false, false);
         addAndMakeVisible(versionLabel);
@@ -236,7 +237,7 @@ class PolygonGui : public juce::Component {
                 g.drawRoundedRectangle(capsule, capsuleHeight * 0.5f, 1.0f);
             }
             g.setColour(colour);
-            g.setFont(juce::FontOptions(PolygonFonts::regular()).withHeight(13.0f));
+            g.setFont(juce::FontOptions(FontHelper::monoRegular()).withHeight(FontHelper::small));
             g.drawFittedText(text, area.toNearestInt(), juce::Justification::centred, 1);
         }
 

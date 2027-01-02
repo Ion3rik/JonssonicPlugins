@@ -1,5 +1,8 @@
 #pragma once
 #include <juce_core/juce_core.h>
+#if JUCE_LINUX
+#include <dlfcn.h>
+#endif
 
 namespace jnsc::juce_interface {
 /**
@@ -16,6 +19,17 @@ inline juce::File getResourceFile(const juce::String& relativePath) {
     return juce::File::getSpecialLocation(juce::File::currentApplicationFile)
         .getChildFile("Contents/Resources/")
         .getChildFile(relativePath);
+#elif JUCE_LINUX
+    Dl_info moduleInfo {};
+    if (dladdr(reinterpret_cast<const void*>(&getResourceFile), &moduleInfo) != 0 && moduleInfo.dli_fname != nullptr) {
+        auto moduleFile = juce::File(juce::String::fromUTF8(moduleInfo.dli_fname));
+        auto moduleDirectory = moduleFile.getParentDirectory();
+        auto bundleContents = moduleDirectory.getParentDirectory();
+        if (moduleDirectory.getFileName().endsWith("-linux"))
+            return bundleContents.getChildFile("Resources").getChildFile(relativePath);
+        return moduleDirectory.getChildFile("Resources").getChildFile(relativePath);
+    }
+    return {};
 #elif JUCE_WINDOWS
     auto exeDir = juce::File::getSpecialLocation(juce::File::currentExecutableFile).getParentDirectory();
     juce::File vst3Bundle = exeDir.getParentDirectory().getParentDirectory();

@@ -5,6 +5,7 @@
 #pragma once
 #include "../utils/ResourceUtils.h"
 #include "ControlPanelConfig.h"
+#include "FontHelper.h"
 #include <juce_graphics/juce_graphics.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -33,6 +34,25 @@ class CustomLookAndFeel : public juce::LookAndFeel_V4 {
             if (logo != nullptr)
                 logo->replaceColour(juce::Colours::black, juce::Colours::white);
         }
+    }
+
+    juce::Font getTextButtonFont(juce::TextButton&, int buttonHeight) override {
+        return configuredFont(std::max(14.0f, buttonHeight * 0.55f), juce::Font::plain);
+    }
+
+    juce::Font getComboBoxFont(juce::ComboBox&) override {
+        return configuredFont(15.0f, juce::Font::plain);
+    }
+
+    juce::Label* createSliderTextBox(juce::Slider& slider) override {
+        auto* textBox = juce::LookAndFeel_V4::createSliderTextBox(slider);
+        textBox->setFont(FontHelper::monoFont(FontHelper::small));
+        textBox->setJustificationType(juce::Justification::centred);
+        return textBox;
+    }
+
+    juce::Font getPopupMenuFont() override {
+        return configuredFont(15.0f, juce::Font::plain);
     }
 
     /**
@@ -69,6 +89,8 @@ class CustomLookAndFeel : public juce::LookAndFeel_V4 {
         g.setOpacity(0.20f);
         g.drawImageAt(noise, 0, 0);
         g.setOpacity(1.0f);
+
+        drawLogo(g, width, height);
     }
 
     /**
@@ -80,43 +102,6 @@ class CustomLookAndFeel : public juce::LookAndFeel_V4 {
         if (!cachedBackground.isValid())
             return;
         g.drawImageAt(cachedBackground, 0, 0);
-        const int width = cachedBackground.getWidth();
-        const int height = cachedBackground.getHeight();
-        // Draw logo with configurable placement
-        if (logo != nullptr && config) {
-            const float logoOpacity = 1.0f;
-            int logoHeight = static_cast<int>(config->logoHeight);
-            int logoWidth = logoHeight; // Always square for now
-            int logoX = config->logoMarginX;
-            int logoY = static_cast<int>(config->logoMarginY);
-            // Horizontal placement
-            switch (config->logoHorizontalPlacement) {
-            case ControlPanelConfig::HorizontalPlacement::Left:
-                logoX = config->logoMarginX;
-                break;
-            case ControlPanelConfig::HorizontalPlacement::Center:
-                logoX = (width - logoWidth) / 2 + config->logoMarginX;
-                break;
-            case ControlPanelConfig::HorizontalPlacement::Right:
-                logoX = width - logoWidth - config->logoMarginX;
-                break;
-            }
-            // Vertical placement
-            switch (config->logoVerticalPlacement) {
-            case ControlPanelConfig::VerticalPlacement::Top:
-                logoY = config->logoMarginY;
-                break;
-            case ControlPanelConfig::VerticalPlacement::Center:
-                logoY = (height - logoHeight) / 2 + config->logoMarginY;
-                break;
-            case ControlPanelConfig::VerticalPlacement::Bottom:
-                logoY = height - logoHeight - config->logoMarginY;
-                break;
-            }
-            logo->drawWithin(g, juce::Rectangle<float>((float)logoX, (float)logoY,
-                                                       (float)logoWidth, (float)logoHeight),
-                             juce::RectanglePlacement::centred, logoOpacity);
-        }
     }
 
     /**
@@ -207,6 +192,46 @@ class CustomLookAndFeel : public juce::LookAndFeel_V4 {
     }
 
   private:
+    void drawLogo(juce::Graphics& g, int width, int height) {
+        if (logo == nullptr || config == nullptr)
+            return;
+
+        const int logoHeight = static_cast<int>(config->logoHeight);
+        const int logoWidth = logoHeight;
+        int logoX = config->logoMarginX;
+        int logoY = config->logoMarginY;
+
+        switch (config->logoHorizontalPlacement) {
+        case ControlPanelConfig::HorizontalPlacement::Left:
+            break;
+        case ControlPanelConfig::HorizontalPlacement::Center:
+            logoX = (width - logoWidth) / 2 + config->logoMarginX;
+            break;
+        case ControlPanelConfig::HorizontalPlacement::Right:
+            logoX = width - logoWidth - config->logoMarginX;
+            break;
+        }
+
+        switch (config->logoVerticalPlacement) {
+        case ControlPanelConfig::VerticalPlacement::Top:
+            break;
+        case ControlPanelConfig::VerticalPlacement::Center:
+            logoY = (height - logoHeight) / 2 + config->logoMarginY;
+            break;
+        case ControlPanelConfig::VerticalPlacement::Bottom:
+            logoY = height - logoHeight - config->logoMarginY;
+            break;
+        }
+
+        const juce::Rectangle<float> logoBounds(static_cast<float>(logoX), static_cast<float>(logoY),
+                                                 static_cast<float>(logoWidth), static_cast<float>(logoHeight));
+        logo->drawWithin(g, logoBounds, juce::RectanglePlacement::centred, 1.0f);
+    }
+
+        juce::Font configuredFont(float height, int style) const {
+                return FontHelper::font(height, config != nullptr ? config->fontName : juce::String(), style);
+        }
+
     const ControlPanelConfig* config = nullptr;
     juce::Image knobStrip;
     int numFrames = 0;

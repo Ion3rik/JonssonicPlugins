@@ -5,6 +5,7 @@
 #pragma once
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <gui/FontHelper.h>
 #include <memory>
 #include <visualizers/GainReductionMeterState.h>
 
@@ -70,7 +71,7 @@ class GainReductionMeterComponent : public juce::Component, private juce::Timer 
         }
 
         // Set up font for tick markers
-        juce::Font tickFont(juce::FontOptions("Avenir", 14, juce::Font::bold));
+        juce::Font tickFont = FontHelper::font(14.0f, true);
         g.setColour(juce::Colours::white);
         g.setFont(tickFont);
 
@@ -96,7 +97,7 @@ class GainReductionMeterComponent : public juce::Component, private juce::Timer 
         }
 
         // Set up font for meter label
-        juce::Font labelFont(juce::FontOptions("Avenir", 14, juce::Font::plain));
+        juce::Font labelFont = FontHelper::font(14.0f);
         g.setColour(juce::Colours::white);
         g.setFont(labelFont);
         // Draw meter label below the meter bar

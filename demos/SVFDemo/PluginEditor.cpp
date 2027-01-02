@@ -8,8 +8,6 @@ SVFDemoAudioProcessorEditor::SVFDemoAudioProcessorEditor(SVFDemoAudioProcessor& 
           c.columns = 3;           // Number of columns in the control panel
           c.showValueBoxes = true; // Show value boxes for sliders
           c.controlHeight = 80;    // Height of each control in pixels
-          c.labelHeight = 20;      // Height of labels in pixels
-          c.spacing = 10;          // Spacing between controls in pixels
           c.title = "JONSSONIC";   // Plugin title
           c.subtitle = "SVFDEMO"; // Plugin subtitle
                                    // Optionally set other config fields here

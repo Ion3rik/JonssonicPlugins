@@ -26,12 +26,14 @@ file(GLOB_RECURSE FRAMEWORK_SOURCES
 # Framework Library
 # ============================================================
 
-juce_add_binary_data(PolygonFontResources
-    NAMESPACE PolygonFontData
-    HEADER_NAME PolygonFontData.h
+juce_add_binary_data(GeistFontResources
+    NAMESPACE GeistFontData
+    HEADER_NAME GeistFontData.h
     SOURCES
-        ${CMAKE_CURRENT_SOURCE_DIR}/../resources/fonts/Jost/JostRegular.ttf
-        ${CMAKE_CURRENT_SOURCE_DIR}/../resources/fonts/Jost/JostBold.ttf
+        ${CMAKE_CURRENT_SOURCE_DIR}/../resources/fonts/Geist-Regular.ttf
+        ${CMAKE_CURRENT_SOURCE_DIR}/../resources/fonts/Geist-Bold.ttf
+        ${CMAKE_CURRENT_SOURCE_DIR}/../resources/fonts/GeistMono-Regular.ttf
+        ${CMAKE_CURRENT_SOURCE_DIR}/../resources/fonts/GeistMono-Bold.ttf
 )
 
 add_library(JonssonicFramework STATIC
@@ -53,10 +55,11 @@ target_include_directories(JonssonicFramework
 # Link JUCE dependencies
 target_link_libraries(JonssonicFramework
     PUBLIC
-        PolygonFontResources
+        GeistFontResources
         juce::juce_audio_processors
         juce::juce_gui_basics
         juce::juce_data_structures
+        ${CMAKE_DL_LIBS}
 )
 
 target_compile_features(JonssonicFramework

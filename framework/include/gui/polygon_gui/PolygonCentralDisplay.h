@@ -4,7 +4,7 @@
 
 #pragma once
 
-#include "PolygonFonts.h"
+#include "../FontHelper.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 
 namespace jnsc::juce_interface {
@@ -25,7 +25,7 @@ class PolygonCentralDisplay : public juce::Component {
 
     juce::Rectangle<int> getModeSelectorBounds() const {
         const auto content = getLocalBounds().toFloat().reduced(10.0f);
-        const float topGroupHeight = brandFontHeight + pluginFontHeight + 22.0f;
+        const float topGroupHeight = FontHelper::large + FontHelper::medium + 22.0f;
         const float stackTopY = content.getCentreY() - topGroupHeight * 0.5f;
         const float width = content.getWidth() * 0.78f;
         const float selectorTopPadding = 0.0f;
@@ -47,11 +47,11 @@ class PolygonCentralDisplay : public juce::Component {
         auto content = bounds.reduced(10.0f);
 
         // Anchor the heading at the panel center; details extend below it.
-        const float nameRowHeight = paramNameFontHeight + 6.0f;
-        const float valueRowHeight = paramValueFontHeight + 6.0f;
+        const float nameRowHeight = FontHelper::small + 6.0f;
+        const float valueRowHeight = FontHelper::small + 6.0f;
         const float interRowGap = 2.0f;
 
-        const float topGroupHeight = brandFontHeight + pluginFontHeight + 22.0f;
+        const float topGroupHeight = FontHelper::large + FontHelper::medium + 22.0f;
         const float middleGap = juce::jmax(36.0f, content.getWidth() * 0.16f);
         const float bottomGroupHeight = nameRowHeight + interRowGap + valueRowHeight;
 
@@ -64,24 +64,21 @@ class PolygonCentralDisplay : public juce::Component {
                                                       content.getWidth(),
                                                       bottomGroupHeight);
 
-        auto brandArea = topGroupArea.removeFromTop(brandFontHeight + 6.0f);
+        auto brandArea = topGroupArea.removeFromTop(FontHelper::large + 6.0f);
         topGroupArea.removeFromTop(6.0f);
         auto pluginArea = topGroupArea;
 
         if (g.clipRegionIntersects(brandArea.getSmallestIntegerContainer())) {
             g.setColour(getBrandColour());
-            g.setFont(juce::Font(fontOptions(brandFontHeight)));
+            g.setFont(juce::Font(fontOptions(FontHelper::large)));
             g.drawFittedText(brandText, brandArea.toNearestInt(), juce::Justification::centred, 1);
         }
 
         if (g.clipRegionIntersects(pluginArea.getSmallestIntegerContainer())) {
             g.setColour(subTextColour);
-            if (useHexaWordmark) {
-                drawHexaWordmark(g, pluginArea);
-            } else {
-                g.setFont(juce::Font(fontOptions(pluginFontHeight)));
-                g.drawFittedText(pluginName, pluginArea.toNearestInt(), juce::Justification::centred, 1);
-            }
+            auto pluginNameFont = juce::Font(fontOptions(FontHelper::medium, pluginNameBold));
+            g.setFont(pluginNameFont);
+            g.drawFittedText(pluginName, pluginArea.toNearestInt(), juce::Justification::centred, 1);
         }
 
         auto paramArea = bottomGroupArea;
@@ -96,7 +93,7 @@ class PolygonCentralDisplay : public juce::Component {
 
         if (g.clipRegionIntersects(paramNameArea.getSmallestIntegerContainer())) {
             g.setColour(textColour);
-            auto paramNameFont = juce::Font(fontOptions(paramNameFontHeight));
+            auto paramNameFont = juce::Font(fontOptions(FontHelper::small));
             g.setFont(paramNameFont);
             g.drawFittedText(helpTitle.isEmpty() ? activeParameterName : helpTitle,
                              paramNameArea.toNearestInt(),
@@ -107,11 +104,11 @@ class PolygonCentralDisplay : public juce::Component {
         if (g.clipRegionIntersects(valueContentArea.getSmallestIntegerContainer())) {
             g.setColour(textColour);
             if (helpText.isNotEmpty()) {
-                auto helpFont = juce::Font(fontOptions(14.0f));
+                auto helpFont = juce::Font(fontOptions(FontHelper::small));
                 g.setFont(helpFont);
                 g.drawFittedText(helpText, valueContentArea.toNearestInt(), juce::Justification::centredTop, 5, 0.85f);
             } else {
-                g.setFont(juce::Font(fontOptions(paramValueFontHeight)));
+                g.setFont(FontHelper::monoFont(FontHelper::small));
                 g.drawFittedText(activeParameterValue, paramValueArea.toNearestInt(), juce::Justification::centred, 1);
             }
         }
@@ -140,16 +137,12 @@ class PolygonCentralDisplay : public juce::Component {
     }
 
     void setPluginName(const juce::String& newPluginName) {
-        const auto rawName = newPluginName.trim();
-        useHexaWordmark = rawName.startsWithIgnoreCase("HEXA") && rawName.length() > 4;
-        productName =
-            useHexaWordmark
-                ? rawName.substring(4).replaceCharacter('-', ' ').replaceCharacter('_', ' ').trim().toUpperCase()
-                : juce::String{};
         const auto spaced = toSpacedLetters(newPluginName, true);
-        if (pluginName == spaced)
+        const bool useBold = newPluginName.toUpperCase().removeCharacters(" -_") == "HEXAAMP";
+        if (pluginName == spaced && pluginNameBold == useBold)
             return;
         pluginName = spaced;
+        pluginNameBold = useBold;
         repaint();
     }
 
@@ -190,31 +183,12 @@ class PolygonCentralDisplay : public juce::Component {
   private:
     juce::FontOptions fontOptions(float height, bool useBold = false) const {
         const auto& typeface = useBold ? boldTypeface : regularTypeface;
-        if (typeface != nullptr)
-            return juce::FontOptions(typeface).withHeight(height);
-        return juce::FontOptions(useBold ? PolygonFonts::bold() : PolygonFonts::regular()).withHeight(height);
+        const auto& fallbackTypeface = useBold ? FontHelper::monoBold() : FontHelper::monoRegular();
+        return juce::FontOptions(typeface != nullptr ? typeface : fallbackTypeface).withHeight(height);
     }
 
     juce::Typeface::Ptr regularTypeface;
     juce::Typeface::Ptr boldTypeface;
-
-    void drawHexaWordmark(juce::Graphics& g, juce::Rectangle<float> area) {
-        const juce::Font familyFont(fontOptions(pluginFontHeight, true));
-        const juce::Font productFont(fontOptions(pluginFontHeight, true));
-        juce::GlyphArrangement lettering;
-        lettering.addLineOfText(familyFont, "HEXA ", 0.0f, 0.0f);
-        const float familyWidth = juce::GlyphArrangement::getStringWidth(familyFont, "HEXA ");
-        lettering.addLineOfText(productFont, productName, familyWidth, 0.0f);
-        const auto inkBounds = lettering.getBoundingBox(0, -1, true);
-        const float scale = juce::jmin(1.0f, (area.getWidth() - 8.0f) / juce::jmax(1.0f, inkBounds.getWidth()));
-        const auto transform = juce::AffineTransform::translation(-inkBounds.getCentreX(), -inkBounds.getCentreY())
-                                   .scaled(scale)
-                                   .translated(area.getCentreX(), area.getCentreY());
-        lettering.draw(g, transform);
-    }
-
-    juce::String productName;
-    bool useHexaWordmark = false;
     juce::Rectangle<int> valueRepaintBounds;
     juce::String lastParameterName;
     juce::String helpText;
@@ -244,6 +218,7 @@ class PolygonCentralDisplay : public juce::Component {
 
     juce::String brandText = "J O N S S O N I C";
     juce::String pluginName = "PLUGIN";
+    bool pluginNameBold = false;
 
     const juce::String defaultParameterName = "PARAM";
     const juce::String defaultParameterValue = "--";
@@ -253,11 +228,6 @@ class PolygonCentralDisplay : public juce::Component {
     juce::Colour textColour = juce::Colours::white;
     juce::Colour subTextColour = juce::Colours::white;
     juce::Colour outlineColour = juce::Colours::white;
-
-    float brandFontHeight = 26.0f;
-    float pluginFontHeight = 34.0f;
-    float paramNameFontHeight = 19.0f;
-    float paramValueFontHeight = 19.0f;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PolygonCentralDisplay)
 };

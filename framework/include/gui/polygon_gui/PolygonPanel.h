@@ -5,7 +5,7 @@
 #pragma once
 
 #include "PolygonCentralDisplay.h"
-#include "PolygonFonts.h"
+#include "../FontHelper.h"
 #include "PolygonSegmentSlider.h"
 #include <algorithm>
 #include <cmath>
@@ -48,7 +48,7 @@ class PolygonPanel : public juce::Component, private juce::Timer {
         regularTypeface = regular;
         centralDisplay.setTypefaces(std::move(regular), std::move(bold));
         for (auto& label : ownedLabels)
-            label->setFont(juce::Font(fontOptions(19.0f)));
+            label->setFont(juce::Font(fontOptions(FontHelper::small)));
         layoutControls();
         repaint();
     }
@@ -58,7 +58,7 @@ class PolygonPanel : public juce::Component, private juce::Timer {
             return;
 
         g.setColour(centralDisplay.getBrandColour());
-        g.setFont(juce::Font(fontOptions(12.0f)));
+        g.setFont(juce::Font(fontOptions(FontHelper::tiny)));
         g.drawText(versionText, getWidth() - 112, 16, 96, 20, juce::Justification::centredRight);
     }
 
@@ -144,7 +144,7 @@ class PolygonPanel : public juce::Component, private juce::Timer {
                 continue;
             auto label = std::make_unique<juce::Label>();
             label->setText(parameter->getName(64), juce::dontSendNotification);
-            label->setFont(PolygonFonts::font(14.0f));
+            label->setFont(FontHelper::font(FontHelper::small));
             label->setColour(juce::Label::textColourId, juce::Colours::white);
             backPanelContent.addAndMakeVisible(*label);
             backPanelLabels.push_back(std::move(label));
@@ -206,7 +206,7 @@ class PolygonPanel : public juce::Component, private juce::Timer {
     }
 
     juce::FontOptions fontOptions(float height) const {
-        return juce::FontOptions(regularTypeface != nullptr ? regularTypeface : PolygonFonts::regular())
+        return juce::FontOptions(regularTypeface != nullptr ? regularTypeface : FontHelper::monoRegular())
             .withHeight(height);
     }
 
@@ -214,6 +214,13 @@ class PolygonPanel : public juce::Component, private juce::Timer {
 
     class BackPanelLookAndFeel : public juce::LookAndFeel_V4 {
       public:
+                juce::Label* createSliderTextBox(juce::Slider& slider) override {
+                        auto* textBox = juce::LookAndFeel_V4::createSliderTextBox(slider);
+                        textBox->setFont(FontHelper::monoFont(FontHelper::small));
+                        textBox->setJustificationType(juce::Justification::centred);
+                        return textBox;
+                }
+
         void drawRotarySlider(juce::Graphics& g, int x, int y, int width, int height, float,
                               float startAngle, float endAngle, juce::Slider& slider) override {
             const auto colour = slider.findColour(juce::Slider::rotarySliderFillColourId);
@@ -425,7 +432,7 @@ class PolygonPanel : public juce::Component, private juce::Timer {
             labelPtr->setJustificationType(juce::Justification::centred);
             labelPtr->setColour(juce::Label::textColourId, juce::Colours::white);
             labelPtr->setText(toSpacedLetters(paramBase->getName(36), true), juce::dontSendNotification);
-            auto labelFont = juce::Font(fontOptions(19.0f));
+            auto labelFont = juce::Font(fontOptions(FontHelper::small));
             labelPtr->setFont(labelFont);
 
             addAndMakeVisible(*sliderPtr);

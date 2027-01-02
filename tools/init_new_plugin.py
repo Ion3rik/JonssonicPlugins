@@ -8,7 +8,7 @@ Usage:
     
 Arguments:
     PluginName: Name of the plugin (e.g., HardClipper, Chorus)
-    --demo:     Optional flag to create plugin in demos/ instead of plugins/
+    --demo:     Optional flag to create plugin in demos/ instead of plugins/101/
 
 Examples:
     python tools/init_new_plugin.py Chorus
@@ -23,7 +23,7 @@ from pathlib import Path
 def print_usage():
     print("Usage: python tools/init_new_plugin.py PluginName [--demo]")
     print("  PluginName: Name of the plugin (e.g., HardClipper, Chorus)")
-    print("  --demo:     Create plugin in demos/ instead of plugins/")
+    print("  --demo:     Create plugin in demos/ instead of plugins/101/")
     sys.exit(1)
 
 def replace_template_names(content, plugin_name):
@@ -119,9 +119,10 @@ def copy_and_transform_template(plugin_name, target_dir):
     print(f"\n✅ Plugin '{plugin_name}' created successfully!")
     print(f"📁 Location: {target_dir}/{plugin_name}/")
     print(f"\nNext steps:")
-    print(f"  1. Add 'add_subdirectory({plugin_name})' to {target_dir}/CMakeLists.txt")
-    print(f"  2. Customize the parameters in {plugin_name}/Params.h")
-    print(f"  3. Implement your DSP logic in {plugin_name}/PluginProcessor.cpp")
+    plugin_path = f"{target_dir}/{plugin_name}"
+    print("  1. Configure the project; plugin folders are discovered automatically")
+    print(f"  2. Customize the parameters in {plugin_path}/Params.h")
+    print(f"  3. Implement your DSP logic in {plugin_path}/PluginProcessor.cpp")
 
 def main():
     # Parse arguments
@@ -137,7 +138,7 @@ def main():
         sys.exit(1)
     
     # Determine target directory
-    target_dir = "demos" if is_demo else "plugins"
+    target_dir = "demos" if is_demo else "plugins/101"
     
     # Copy and transform template
     copy_and_transform_template(plugin_name, target_dir)

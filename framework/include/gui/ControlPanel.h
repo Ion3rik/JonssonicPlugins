@@ -4,6 +4,7 @@
 
 #pragma once
 #include "ControlPanelConfig.h"
+#include "FontHelper.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <parameters/ParameterIdUtils.h>
@@ -49,7 +50,7 @@ class ControlPanel : public juce::Component {
         // Draw title if set
         if (config.title.isNotEmpty()) {
             g.setColour(juce::Colours::white);
-            juce::Font titleFont(juce::FontOptions(config.fontName, config.titleHeight, juce::Font::bold));
+            juce::Font titleFont(FontHelper::font(config.titleHeight, config.fontName, juce::Font::bold));
             g.setFont(titleFont);
 
             int justificationFlags = 0;
@@ -83,20 +84,17 @@ class ControlPanel : public juce::Component {
                        config.titleHeight,
                        justificationFlags);
 
-            // Draw version string in top right corner
-            constexpr int margin = 8;
-            juce::String versionStr = config.version.isEmpty() ? juce::String() : "v" + config.version;
-            g.setColour(juce::Colours::lightgrey.withAlpha(0.7f));
-            g.setFont(juce::Font(juce::FontOptions(config.fontName, 14.0f, juce::Font::plain)));
-            juce::GlyphArrangement glyphs;
-            glyphs.addLineOfText(g.getCurrentFont(), versionStr, 0.0f, 0.0f);
-            int textWidth = (int)glyphs.getBoundingBox(0, glyphs.getNumGlyphs(), true).getWidth();
-            int textHeight = (int)g.getCurrentFont().getHeight();
+        }
+
+        if (config.version.isNotEmpty()) {
+            const auto versionStr = "v" + config.version;
+            g.setColour(juce::Colours::white);
+            g.setFont(FontHelper::font(FontHelper::tiny));
             g.drawText(versionStr,
-                       getWidth() - textWidth - margin - 20, // Extra padding
-                       margin,
-                       textWidth + 20,
-                       textHeight,
+                       config.versionMargin,
+                       config.versionMargin,
+                       getWidth() - config.versionMargin * 2,
+                       static_cast<int>(g.getCurrentFont().getHeight()),
                        juce::Justification::topRight,
                        false);
         }
@@ -104,7 +102,8 @@ class ControlPanel : public juce::Component {
         // Draw subtitle if set
         if (config.subtitle.isNotEmpty()) {
             g.setColour(juce::Colours::white.withAlpha(1.0f));
-            juce::Font subtitleFont(juce::FontOptions(config.fontName, config.subtitleHeight, juce::Font::plain));
+            juce::Font subtitleFont(FontHelper::font(config.subtitleHeight, config.fontName, juce::Font::plain));
+            subtitleFont.setUnderline(true);
             g.setFont(subtitleFont);
 
             int justificationFlags = 0;
@@ -150,6 +149,14 @@ class ControlPanel : public juce::Component {
 
     /// Resize calls @ref layoutControls.
     void resized() override { layoutControls(); }
+
+    void lookAndFeelChanged() override {
+        auto* activeLookAndFeel = &getLookAndFeel();
+        for (auto& control : ownedControls)
+            control->setLookAndFeel(activeLookAndFeel);
+    }
+
+    void parentHierarchyChanged() override { lookAndFeelChanged(); }
 
     /// Access to created controls if needed
     juce::Component* getControlForParam(const juce::String& paramID) {
@@ -197,6 +204,9 @@ class ControlPanel : public juce::Component {
                 slider->setRange(floatParam->range.start, floatParam->range.end);
                 sliderAttachments.emplace_back(
                     std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(apvts, paramID, *slider));
+                const int decimalPlaces = config.valueDecimalPlaces;
+                slider->textFromValueFunction = [decimalPlaces](double value) { return juce::String(value, decimalPlaces); };
+                slider->updateText();
                 control.reset(slider);
             }
 
@@ -236,7 +246,7 @@ class ControlPanel : public juce::Component {
                 auto* label = new juce::Label();
                 label->setText(param->getName(64), juce::dontSendNotification);
                 label->setJustificationType(juce::Justification::centred);
-                label->setFont(juce::Font(juce::FontOptions(config.fontName, 14.0f, config.fontStyle)));
+                label->setFont(FontHelper::font(static_cast<float>(config.labelHeight), config.fontName, config.fontStyle));
                 // Attach label to control for accessibility, but layout is handled manually
                 label->attachToComponent(control.get(), false);
                 labels.push_back(label);
@@ -282,15 +292,15 @@ class ControlPanel : public juce::Component {
             int cx = x + col * (width + config.spacing);
             int cy = y;
 
-            label->setFont(juce::Font(juce::FontOptions(config.fontName, (float)labelH, config.fontStyle)));
+            label->setFont(FontHelper::font((float)labelH, config.fontName, config.fontStyle));
 
             // For toggle buttons, place checkbox left and label right in the same row
             if (dynamic_cast<juce::ToggleButton*>(control)) {
                 int toggleW = 24;                              // fixed checkbox width
                 int toggleH = 24;                              // fixed checkbox height
                 int labelW = width - toggleW - 8;              // 8px gap between checkbox and label
-                int toggleX = cx + (width - toggleW - labelW); // center the pair
-                int labelX = toggleX + toggleW + 8;
+                int toggleX = cx;
+                int labelX = cx + toggleW + 8;
                 int rowH = std::max(labelH, toggleH);
                 int rowY = cy; // position below where the label would be (for consistency with sliders)
                 control->setBounds(toggleX, rowY, toggleW, toggleH);
